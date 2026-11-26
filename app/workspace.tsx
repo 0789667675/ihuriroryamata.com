@@ -57,6 +57,17 @@ import { resolveWorkspaceTab } from '@/lib/workspace-navigation';
 import { calculateMilkDifference, projectOwnerMilkEntry } from '@/lib/milk-reconciliation';
 import { validateFarmerBatchRows } from '@/lib/utils/multi-entry-validation';
 import { confirmSettlementBatch } from '@/lib/utils/settlement-batch';
+import '@/components/mcc/mcc.css';
+import MCCDashboard from '@/components/mcc/mcc-dashboard';
+import MCCCollectors from '@/components/mcc/mcc-collectors';
+import MCCFarmers from '@/components/mcc/mcc-farmers';
+import MCCMilk from '@/components/mcc/mcc-milk';
+import MCCFinancials from '@/components/mcc/mcc-financials';
+import MCCPayroll from '@/components/mcc/mcc-payroll';
+import MCCFarmerCards from '@/components/mcc/mcc-farmer-cards';
+import MCCUkwezi from '@/components/mcc/mcc-ukwezi';
+import MCCReports from '@/components/mcc/mcc-reports';
+import MCCSettings from '@/components/mcc/mcc-settings';
 
 const sanitizeQueryParam = (val: unknown): string => {
   if (val === null || val === undefined) return '';
@@ -204,7 +215,7 @@ type FarmerHistory = {
   days: FarmerHistoryDay[];
 };
 
-type Tab = 'dashboard' | 'farmers' | 'centers' | 'milk' | 'deductions' | 'transport' | 'ukwezi' | 'settlements' | 'reports' | 'billing' | 'notifications' | 'settings' | 'accounts' | 'audit' | 'config' | 'system-health' | 'notifications-admin';
+type Tab = 'dashboard' | 'farmers' | 'centers' | 'milk' | 'deductions' | 'transport' | 'ukwezi' | 'settlements' | 'reports' | 'billing' | 'notifications' | 'settings' | 'accounts' | 'audit' | 'config' | 'system-health' | 'notifications-admin' | 'ifishi';
 type SettlementRecord = SettlementHistoryRecord & { farmer_id?: number; farmer_name?: string; period_start?: string; period_end?: string; payment_method?: string; paymentMethod?: string };
 type SettlementData = { ok: boolean; periodStart: string; periodEnd: string; summary?: { retainedCount: number; retainedAmount: number; approvedCount: number }; retained?: Array<ReportFarmerRow & { retainedAmount: number }>; records?: SettlementRecord[]; data?: SettlementRecord[] };
 
@@ -335,6 +346,7 @@ const navigationIcons: Record<Tab, typeof Milk> = {
   config: BadgeDollarSign,
   'system-health': Gauge,
   'notifications-admin': BellRing,
+  ifishi: BookOpen,
 };
 
 const collectorTabs: Array<{ id: Tab; label: string }> = [
@@ -353,19 +365,21 @@ const collectorTabs: Array<{ id: Tab; label: string }> = [
 const dairyTabs: Array<{ id: Tab; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'centers', label: 'Abacunda' },
-  { id: 'milk', label: 'Milk' },
+  { id: 'farmers', label: "Aborozi b'Abacunda" },
+  { id: 'milk', label: 'Amata' },
+  { id: 'deductions', label: 'Ibaruramari' },
+  { id: 'settlements', label: "Payroll y'Abacunda" },
+  { id: 'ifishi', label: "Ifishi z'Aborozi" },
   { id: 'ukwezi', label: 'Ukwezi' },
-  { id: 'settlements', label: 'Settlements' },
-  { id: 'reports', label: 'Reports' },
-  { id: 'billing', label: 'Billing' },
-  { id: 'notifications', label: 'Notifications' },
-  { id: 'settings', label: 'Settings' },
+  { id: 'reports', label: "Raporo n'ibaruramari rusange" },
+  { id: 'settings', label: 'Igenamiterere' },
 ];
 
 const navigationCopy = {
   dashboard: 'navDashboard', farmers: 'navFarmers', centers: 'navCenters', milk: 'navMilk',
   deductions: 'navDeductions', transport: 'navTransport', ukwezi: 'navUkwezi', settlements: 'navSettlements', reports: 'navReports', billing: 'navSubscription', notifications: 'navAlerts', settings: 'navSettings',
   accounts: 'navAccounts', audit: 'navAudit', config: 'navPricing', subscriptions: 'navSubscriptions', 'system-health': 'systemHealth', 'notifications-admin': 'navAdminAlerts',
+  ifishi: 'navIfishi',
 } as const;
 
 const accountStatusCopy = {
@@ -1098,13 +1112,23 @@ const visibleTabs = (isAdmin
         : item.id === 'settings' && isAdmin
           ? 'navAdminSettings'
         : isDairy && item.id === 'centers'
-          ? 'dairyCentersTab'
+          ? 'mccNavCollectors'
+        : isDairy && item.id === 'farmers'
+          ? 'mccNavFarmers'
         : isDairy && item.id === 'milk'
-          ? 'dairyDailyMilkTab'
-        : isDairy && item.id === 'ukwezi'
-          ? 'dairyUkweziTab'
+          ? 'mccNavMilk'
+        : isDairy && item.id === 'deductions'
+          ? 'mccNavFinancials'
         : isDairy && item.id === 'settlements'
-          ? 'dairySettlementsTab'
+          ? 'mccNavPayroll'
+        : isDairy && item.id === 'ifishi'
+          ? 'mccNavIfishi'
+        : isDairy && item.id === 'ukwezi'
+          ? 'mccNavUkwezi'
+        : isDairy && item.id === 'reports'
+          ? 'mccNavReports'
+        : isDairy && item.id === 'settings'
+          ? 'mccNavSettings'
         : item.id in navigationCopy
           ? navigationCopy[item.id as keyof typeof navigationCopy]
           : null;
@@ -3523,6 +3547,9 @@ const visibleTabs = (isAdmin
   };
 
   const renderFarmers = () => {
+    if (isDairy) {
+      return <MCCFarmers language={publicLanguage.language} />;
+    }
     const collectorManagement = !isCollector && !isDairy ? <div className="assignment-tool">
       <div><span className="eyebrow">{publicLanguage.t('collectorsLinkage')}</span><h3>{publicLanguage.t('assignedCollectors')}</h3></div>
       <button type="button" className="button button-secondary" onClick={() => { setCollectorLinkError(''); setCollectorLinkOpen(true); }}><Plus size={15} aria-hidden="true" />{publicLanguage.t('collectorAdd')}</button>
@@ -3721,6 +3748,9 @@ const visibleTabs = (isAdmin
   };
 
   const renderCenters = () => {
+    if (isDairy) {
+      return <MCCCollectors language={publicLanguage.language} />;
+    }
     const ownedCenters = centers.filter((center) => Number(center.owner_user_id) === Number(user?.id));
     const activeCenterName = centers.find((center) => String(center.id) === selectedCenter)?.name || centers[0]?.name || '—';
     return (
@@ -4211,6 +4241,7 @@ const visibleTabs = (isAdmin
   };
 
   const renderDairyMilk = () => {
+    return <MCCMilk language={publicLanguage.language} />;
     const activeCenterName = centers.find((c) => String(c.id) === selectedCenter)?.name || centers[0]?.name || '—';
 
     return (
@@ -4784,6 +4815,9 @@ const visibleTabs = (isAdmin
   };
 
   const renderDashboard = () => {
+    if (isDairy) {
+      return <MCCDashboard language={publicLanguage.language} onNavigateTab={(t) => setTab(t as Tab)} />;
+    }
     // The label and the daily query must use the same authoritative date-only value.
     // Passing the string avoids interpreting local midnight as the previous UTC day.
     const dateLabel = formatDateLabel(collectionDate, publicLanguage.language, {
@@ -4868,7 +4902,11 @@ const visibleTabs = (isAdmin
     />;
   };
 
-  const renderDeductions = () => (
+  const renderDeductions = () => {
+    if (isDairy) {
+      return <MCCFinancials language={publicLanguage.language} />;
+    }
+    return (
     <>
       <DeductionView
         ledgerRows={deductionLedgerRows}
@@ -4941,6 +4979,7 @@ const visibleTabs = (isAdmin
 
     </>
   );
+  };
 
   const renderNyirayoAuditCard = (data: {
     nyirayoMilkValue?: number | null;
@@ -5018,6 +5057,9 @@ const visibleTabs = (isAdmin
   };
 
   const renderSettlements = () => {
+    if (isDairy) {
+      return <MCCPayroll language={publicLanguage.language} />;
+    }
     const { startDate, endDate } = getSettlementPeriodBounds(settlementMonth, settlementHalf);
     const reconciliation = settlementReport?.settlementAccounting || null;
     const farmerRows = reconciliation?.farmers || [];
@@ -5589,6 +5631,9 @@ const visibleTabs = (isAdmin
   };
 
   const renderReports = () => {
+    if (isDairy) {
+      return <MCCReports language={publicLanguage.language} />;
+    }
     const reportRows = report?.farmerPayments || [];
     const dairyCollectorRows = report?.collectorSettlementRows || [];
     const hasCollectorData = report && ((isDairy ? dairyCollectorRows.length : reportRows.length) > 0 || Number(report.totalVolume || 0) > 0 || Number(report.totalDeductionsMonth || 0) > 0 || Number(report.totalTransportFeesMonth || 0) > 0);
@@ -5939,6 +5984,9 @@ const visibleTabs = (isAdmin
   };
 
   const renderUkwezi = () => {
+    if (isDairy) {
+      return <MCCUkwezi language={publicLanguage.language} />;
+    }
     const collectorReport = ukweziReport as (Report & CollectorSettlementFields) | null;
     const settlementRows = [...(isDairy ? ukweziReport?.collectorSettlementRows || [] : ukweziReport?.farmerPayments || [])]
       .sort((left: any, right: any) => String(left.farmerName || left.name || '').trim()
@@ -6201,6 +6249,9 @@ const visibleTabs = (isAdmin
   </section>;
 
   const renderAccountSettings = () => {
+    if (isDairy) {
+      return <MCCSettings language={publicLanguage.language} />;
+    }
     const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
       let nextTab: 'personal' | 'management' | null = null;
       if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextTab = accountSettingsTab === 'personal' ? 'management' : 'personal';
@@ -7107,6 +7158,7 @@ const visibleTabs = (isAdmin
             {tab === 'billing' && !isAdmin ? renderBilling() : null}
             {tab === 'notifications' && !isAdmin ? <>{renderNotificationFilters()}{renderNotifications()}</> : null}
             {tab === 'settings' ? renderAccountSettings() : null}
+            {tab === 'ifishi' && isDairy ? <MCCFarmerCards language={publicLanguage.language} /> : null}
             {tab === 'notifications-admin' && isAdmin ? renderNotifications() : null}
             {tab === 'accounts' && isAdmin ? renderAdminAccounts() : null}
             {tab === 'audit' && isAdmin ? renderAdminAudit() : null}

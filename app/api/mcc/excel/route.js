@@ -1,0 +1,119 @@
+import { NextResponse } from 'next/server';
+
+const { getAuthenticatedUser } = require('@/lib/security/authenticate.js');
+const { requireAccountType } = require('@/lib/security/account-access.js');
+const mccService = require('@/lib/services/mcc-service.js');
+const mccExcelService = require('@/lib/services/mcc-excel-service.js');
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function GET(request) {
+  try {
+    const user = await getAuthenticatedUser(request);
+    if (!user) return NextResponse.json({ message: 'Not authenticated.' }, { status: 401 });
+    requireAccountType(user, 'COLLECTION_CENTER');
+
+    const params = new URL(request.url).searchParams;
+    const documentType = params.get('documentType') || 'consolidated_collector_payroll';
+    const now = new Date();
+    const year = Number(params.get('year')) || now.getFullYear();
+    const month = Number(params.get('month')) || (now.getMonth() + 1);
+    const periodType = params.get('periodType') || 'first-half';
+    const collectorId = params.get('collectorId') ? Number(params.get('collectorId')) : null;
+
+    if (documentType === 'individual_farmer_statement') {
+      return NextResponse.json({
+        message: "Raporo z'umworozi ku giti cye ntizisohoka zonyine. Amakuru y'aborozi agaragara mu ifishi y'umucunda ashamikiyeho (Individual farmer reports are not standalone documents; farmer accounting is grouped under the collector report).",
+      }, { status: 400 });
+    }
+
+    const org = await mccService.getSettings({ ownerUserId: user.id });
+
+    let excelBuffer;
+    let filename = `MCC-${documentType}-${year}-${month}.xlsx`;
+
+    if (documentType === 'individual_collector_payroll') {
+      if (!collectorId) return NextResponse.json({ message: 'collectorId is required.' }, { status: 400 });
+      const collector = await mccService.getCollector({ ownerUserId: user.id, id: collectorId });
+      const periodSummary = await mccService.getPeriodSummary({ ownerUserId: user.id, periodType, year, month });
+      const colData = periodSummary.collectors.find((c) => Number(c.collectorId) === Number(collectorId)) || {
+        ...collector,
+        totalLiters: 0,
+        grossAmount: 0,
+        deductionsAmount: 0,
+        netAmount: 0,
+      };
+      const milkEntries = await mccService.listDailyMilk({
+        ownerUserId: user.id,
+        startDate: periodSummary.startDate,
+        endDate: periodSummary.endDate,
+        collectorId,
+      });
+      excelBuffer = await mccExcelService.generateIndividualCollectorExcel({
+        org,
+        period: periodSummary,
+        collector: colData,
+        milkEntries,
+      });
+      filename = `Payroll-${colData.collectorCode || colData.name}-${year}-${month}-${periodType}.xlsx`;
+
+    } else if (documentType === 'consolidated_collector_payroll') {
+      const periodSummary = await mccService.getPeriodSummary({ ownerUserId: user.id, periodType, year, month });
+      excelBuffer = await mccExcelService.generateConsolidatedCollectorExcel({
+        org,
+        period: periodSummary,
+        collectors: periodSummary.collectors,
+      });
+      filename = `Payroll-Consolidated-${year}-${month}-${periodType}.xlsx`;
+
+    } else if (documentType === 'collector_grouped_farmer_statement') {
+      if (!collectorId) return NextResponse.json({ message: 'collectorId is required.' }, { status: 400 });
+      const collector = await mccService.getCollector({ ownerUserId: user.id, id: collectorId });
+      const periodSummary = await mccService.getPeriodSummary({ ownerUserId: user.id, periodType, year, month });
+      const colFarmers = (periodSummary.farmers || []).filter((f) => Number(f.collectorId) === Number(collectorId));
+      const colData = periodSummary.collectors.find((c) => Number(c.collectorId) === Number(collectorId)) || collector;
+      excelBuffer = await mccExcelService.generateCollectorGroupedFarmersExcel({
+        org,
+        period: periodSummary,
+        collector: colData,
+        farmers: colFarmers,
+      });
+      filename = `Farmers-${collector.collectorCode || collector.name}-${year}-${month}-${periodType}.xlsx`;
+
+    } else if (documentType === '15day_accounting_report') {
+      const periodSummary = await mccService.getPeriodSummary({ ownerUserId: user.id, periodType, year, month });
+      excelBuffer = await mccExcelService.generate15DaySummaryExcel({
+        org,
+        period: periodSummary,
+        summary: periodSummary,
+      });
+      filename = `MCC-15Day-Report-${year}-${month}-${periodType}.xlsx`;
+
+    } else if (documentType === 'monthly_accounting_report') {
+      const monthly = await mccService.getMonthlyConsolidation({ ownerUserId: user.id, year, month });
+      excelBuffer = await mccExcelService.generateMonthlySummaryExcel({
+        org,
+        year,
+        month,
+        monthly,
+      });
+      filename = `MCC-Monthly-Report-${year}-${month}.xlsx`;
+
+    } else {
+      return NextResponse.json({ message: `Unknown documentType: ${documentType}` }, { status: 400 });
+    }
+
+    return new NextResponse(excelBuffer, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Cache-Control': 'private, no-store',
+      },
+    });
+  } catch (error) {
+    console.error('[mcc/excel error]:', error);
+    return NextResponse.json({ message: error.message || 'Failed to generate Excel document.' }, { status: error.statusCode || 500 });
+  }
+}

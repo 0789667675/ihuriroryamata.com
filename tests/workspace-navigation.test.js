@@ -19,11 +19,11 @@ test('workspace URL tabs resolve direct navigation case-insensitively to support
   assert.equal(resolveWorkspaceTab('settlements', dairyTabs), 'settlements');
 });
 
-test('Collection Center mirror tabs exclude flat farmers tab and resolve collectors as primary directory', () => {
-  assert.equal(resolveWorkspaceTab('farmers', dairyTabs), 'dashboard');
-  assert.equal(resolveWorkspaceTab('centers', dairyTabs), 'centers');
-  assert.equal(resolveWorkspaceTab('milk', dairyTabs), 'milk');
-  assert.equal(resolveWorkspaceTab('settlements', dairyTabs), 'settlements');
+test('Collection Center navigation includes all 10 MCC tabs in exact hierarchy', () => {
+  const expectedTabs = ['dashboard', 'centers', 'farmers', 'milk', 'deductions', 'settlements', 'ifishi', 'ukwezi', 'reports', 'settings'];
+  for (const tab of expectedTabs) {
+    assert.equal(resolveWorkspaceTab(tab, dairyTabs), tab);
+  }
 });
 
 test('unknown, malformed, empty, and role-restricted workspace tabs fall back safely', () => {
@@ -31,7 +31,7 @@ test('unknown, malformed, empty, and role-restricted workspace tabs fall back sa
     assert.equal(resolveWorkspaceTab(requestedTab, collectorTabs), 'dashboard');
   }
   assert.equal(resolveWorkspaceTab('farmers', adminTabs), 'dashboard');
-  assert.equal(resolveWorkspaceTab('farmers', dairyTabs), 'dashboard');
+  assert.equal(resolveWorkspaceTab('audit', dairyTabs), 'dashboard');
 });
 
 test('workspace tab URL updates preserve required query parameters and never store modal state', () => {
