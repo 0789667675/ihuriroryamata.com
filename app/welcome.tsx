@@ -4,341 +4,676 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, FileBarChart2, Milk, Users } from 'lucide-react';
-import { AnimatedCounter } from '@/components/ui/animated-counter';
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  ChevronRight,
+  Clock,
+  Database,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Layers,
+  Menu,
+  Milk,
+  Shield,
+  ShieldCheck,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
 import { usePublicLanguage } from '@/hooks/use-public-language';
 import type { PublicLanguage } from '@/lib/i18n/public-copy';
 
 export default function WelcomePage({ copyrightYear }: { copyrightYear: number }) {
   const { language, setLanguage, t } = usePublicLanguage();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const reduceMotion = useReducedMotion();
-  const reveal = reduceMotion ? false : { opacity: 0, y: 14 };
+  const isEn = language === 'en';
 
   const chooseLanguage = (nextLanguage: PublicLanguage) => setLanguage(nextLanguage);
 
   return (
-    <main className="welcome-page">
-      {/* Top Navbar: Single Sleek Row (Zero Wrapping) */}
-      <motion.header
-        className="welcome-header welcome-nav"
-        initial={reduceMotion ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: reduceMotion ? 0 : 0.25, ease: [0.2, 0, 0, 1] }}
-      >
-        <Link href="/" className="welcome-brand-link">
-          <Image
-            src="/brand-logo.png"
-            width={34}
-            height={34}
-            className="welcome-brand-logo"
-            alt="IHURIRO RY'AMATA"
-            priority
-            style={{ borderRadius: '50%', objectFit: 'cover' }}
-          />
-          <span className="welcome-brand-title">
-            IHURIRO RY&apos;AMATA
-          </span>
-        </Link>
-        <nav className="welcome-nav-actions welcome-actions" aria-label={t('languageLabel')}>
-          <div className="language-switch" role="group" aria-label={t('languageLabel')}>
-            <button type="button" aria-pressed={language === 'rw'} onClick={() => chooseLanguage('rw')}>RW</button>
-            <button type="button" aria-pressed={language === 'en'} onClick={() => chooseLanguage('en')}>EN</button>
-          </div>
-          <Link
-            className={`welcome-login-link button button-secondary${pendingHref === '/login' ? ' is-navigating' : ''}`}
-            href="/login"
-            aria-busy={pendingHref === '/login'}
-            onClick={() => setPendingHref('/login')}
-          >
-            {language === 'en' ? 'Sign In' : 'Injira'}
+    <div className="enterprise-landing">
+      {/* 1. Header & Navigation */}
+      <header className="enterprise-header">
+        <div className="enterprise-header-inner">
+          <Link href="/" className="enterprise-brand-group">
+            <Image
+              src="/brand-logo.png"
+              width={36}
+              height={36}
+              alt="IHURIRO RY'AMATA"
+              className="enterprise-brand-logo"
+              priority
+            />
+            <div className="enterprise-brand-text">
+              <span className="enterprise-brand-name">IHURIRO RY&apos;AMATA</span>
+              <span className="enterprise-brand-badge">Milk System</span>
+            </div>
           </Link>
-          <Link
-            className={`button button-primary welcome-nav-cta${pendingHref === '/register' ? ' is-navigating' : ''}`}
-            href="/register"
-            aria-busy={pendingHref === '/register'}
-            onClick={() => setPendingHref('/register')}
-          >
-            {language === 'en' ? 'Open Account' : 'Fungura Konti'}
-          </Link>
-        </nav>
-      </motion.header>
 
-      {/* Hero Section: Text First, Side-by-Side on Desktop, Below Buttons on Mobile */}
-      <section className="welcome-hero" aria-labelledby="welcome-title">
-        <motion.div
-          className="welcome-copy"
-          initial={reveal}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduceMotion ? 0 : 0.45, ease: [0.2, 0, 0, 1] }}
-        >
-          {/* Eyebrow badge */}
-          <div className="welcome-hero-pill-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px', borderRadius: 999, background: 'rgba(22, 129, 171, 0.08)', border: '1px solid rgba(22, 129, 171, 0.2)', color: '#1681ab', fontSize: '0.8125rem', fontWeight: 600, marginBottom: 14 }}>
-            <span>{language === 'en' ? "Rwanda's Trusted Milk Collection System" : "Sisitemu Yizewe y'Ikusanyirizo ry'Amata mu Rwanda"}</span>
-          </div>
+          {/* Desktop Navigation Links */}
+          <nav className="enterprise-desktop-nav" aria-label="Main Navigation">
+            <a href="#capabilities" className="enterprise-nav-link">
+              {isEn ? 'Capabilities' : 'Ubushobozi'}
+            </a>
+            <a href="#workflows" className="enterprise-nav-link">
+              {isEn ? 'Workflows' : 'Imikorere'}
+            </a>
+            <a href="#accounts" className="enterprise-nav-link">
+              {isEn ? 'Account Types' : 'Ubwoko bwa Konti'}
+            </a>
+            <a href="#compliance" className="enterprise-nav-link">
+              {isEn ? 'Ejoheza & Compliance' : 'Ejoheza n\'Amategeko'}
+            </a>
+          </nav>
 
-          <h1 id="welcome-title" className="welcome-headline">
-            {language === 'en' ? 'Balanced Monthly Accounting, Zero Loss.' : 'Ibaruramari ry’Ukwezi Rihuye, Nta Gihombo.'}
-          </h1>
+          {/* Header Action Group */}
+          <div className="enterprise-header-actions">
+            {/* Language Switcher */}
+            <div className="enterprise-lang-toggle" role="group" aria-label="Language selection">
+              <button
+                type="button"
+                className={`enterprise-lang-btn ${language === 'rw' ? 'is-active' : ''}`}
+                onClick={() => chooseLanguage('rw')}
+                aria-pressed={language === 'rw'}
+              >
+                RW
+              </button>
+              <button
+                type="button"
+                className={`enterprise-lang-btn ${language === 'en' ? 'is-active' : ''}`}
+                onClick={() => chooseLanguage('en')}
+                aria-pressed={language === 'en'}
+              >
+                EN
+              </button>
+            </div>
 
-          <p className="welcome-description">
-            {language === 'en'
-              ? "Unify farmers, daily milk collections, and accounting for collectors and collection centers in one seamless, trusted platform."
-              : "Huza aborozi, ikusanya ry'amata rya buri munsi, n'ibaruramari ry'abacunda n'ibigo by'ikusanyirizo ahantu hamwe ku buryo bworoshye kandi bwizewe."}
-          </p>
-
-          <div className="welcome-hero-actions">
+            {/* Auth Links */}
             <Link
-              className={`button button-primary welcome-main-cta${pendingHref === '/register' ? ' is-navigating' : ''}`} style={{ width: '100%', height: '48px', borderRadius: '12px', fontSize: '16px', fontWeight: 600 }}
-              href="/register"
-              aria-busy={pendingHref === '/register'}
-              onClick={() => setPendingHref('/register')}
-            >
-              <span>{language === 'en' ? 'Start Free Trial' : "Fungura Konti y'Ubuntu"}</span>
-              <ArrowRight size={17} />
-            </Link>
-            <Link
-              className={`button button-secondary welcome-secondary-cta${pendingHref === '/login' ? ' is-navigating' : ''}`} style={{ width: '100%', height: '48px', borderRadius: '12px', fontSize: '16px', fontWeight: 600 }}
               href="/login"
-              aria-busy={pendingHref === '/login'}
+              className={`enterprise-btn-signin ${pendingHref === '/login' ? 'is-navigating' : ''}`}
               onClick={() => setPendingHref('/login')}
             >
-              <span>{language === 'en' ? 'Sign In to Your Account' : 'Injira muri Konti'}</span>
+              {isEn ? 'Sign In' : 'Injira'}
             </Link>
-          </div>
 
-          {/* Cow illustration on Mobile (Hidden on mobile via CSS so buttons connect directly to metrics) */}
-
-
-          {/* Real System Architecture & Capabilities Strip */}
-          <div className="welcome-hero-metrics metrics-strip welcome-metrics">
-            <div className="welcome-metric-item">
-              <span className="welcome-metric-number">50 RWF</span>
-              <span className="welcome-metric-label">{language === 'en' ? 'Ejoheza per Liter' : "Ejoheza kuri Litiro"}</span>
-            </div>
-            <div className="welcome-metric-item">
-              <span className="welcome-metric-number">AM & PM</span>
-              <span className="welcome-metric-label">{language === 'en' ? 'Dual Milk Sessions' : "Igitondo n'Umugoroba"}</span>
-            </div>
-            <div className="welcome-metric-item">
-              <span className="welcome-metric-number">XLSX · PDF</span>
-              <span className="welcome-metric-label">{language === 'en' ? 'Bulk Import & Export' : "Kwinjiza no Gusohora"}</span>
-            </div>
-            <div className="welcome-metric-item">
-              <span className="welcome-metric-number">100%</span>
-              <span className="welcome-metric-label">{language === 'en' ? 'Tenant Isolation' : "Umutekano w'Amakuru"}</span>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Desktop Side-by-Side Cow Illustration */}
-        <motion.div
-          className="welcome-art desktop-hero-art"
-          initial={reveal}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduceMotion ? 0 : 0.55, delay: reduceMotion ? 0 : 0.08, ease: [0.2, 0, 0, 1] }}
-        >
-          <Image
-            src="/brand-logo.png"
-            width={440}
-            height={440}
-            sizes="(max-width: 1024px) 40vw, 440px"
-            priority
-            alt="Milk System Logo"
-            aria-hidden="true"
-            className="welcome-art-img"
-          />
-        </motion.div>
-      </section>
-
-      {/* Feature Highlights Grid - Compact 3 Modern Floating Cards */}
-      <section className="welcome-features" aria-labelledby="welcome-features-title">
-        <div className="welcome-features-header">
-          <span className="welcome-features-subtitle">
-            {language === 'en' ? 'CORE SERVICES' : "SERIVISI Z'INGENZI"}
-          </span>
-          <h2 id="welcome-features-title" className="welcome-features-title">
-            {language === 'en' ? 'Daily Operations in One Unified Hub' : "Ibikorwa bya buri munsi, ahantu hamwe"}
-          </h2>
-        </div>
-        <div className="welcome-feature-list">
-          <motion.article
-            className="welcome-feature-card"
-            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: reduceMotion ? 0 : 0.32 }}
-          >
-            <div className="welcome-feature-icon-box">
-              <Milk size={20} aria-hidden="true" />
-            </div>
-            <h3>{language === 'en' ? 'Rapid Milk Recording' : "Ikusanya ry'Amata Ryihuta"}</h3>
-            <p>
-              {language === 'en'
-                ? "Record morning and evening intake in seconds using high-speed spreadsheet grids or digital notebook matrix with audit history."
-                : "Andika amata ya mu gitondo n'ay'umugoroba mu masegonda ukoresheje ibonobono ryihuta cyangwa ikaye y'ikoranabuhanga ibika ubugenzuzi."}
-            </p>
-          </motion.article>
-
-          <motion.article
-            className="welcome-feature-card"
-            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : 0.05 }}
-          >
-            <div className="welcome-feature-icon-box">
-              <Users size={20} aria-hidden="true" />
-            </div>
-            <h3>{language === 'en' ? 'Bulk Farmer & Collector Import' : "Kwinjiza Dosiye za Excel, CSV na PDF"}</h3>
-            <p>
-              {language === 'en'
-                ? "Import hundreds of farmers or collectors from Excel, CSV, or PDF files with automatic column detection and interactive preview."
-                : "Injiza amagana y'aborozi n'abacunda icyarimwe uhereye kuri Excel, CSV cyangwa PDF hamwe n'igenzura ry'amakosa mbere yo kubika."}
-            </p>
-          </motion.article>
-
-          <motion.article
-            className="welcome-feature-card"
-            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : 0.1 }}
-          >
-            <div className="welcome-feature-icon-box">
-              <FileBarChart2 size={20} aria-hidden="true" />
-            </div>
-            <h3>{language === 'en' ? 'Accounting, Ejoheza & Reports' : "Ibaruramari, Ejoheza na Raporo"}</h3>
-            <p>
-              {language === 'en'
-                ? "Statutory 50 RWF/L Ejoheza compliance, transparent deductions, and one-click printable A4 PDF and Excel payroll exports."
-                : "Umusanzu wa Ejoheza wa 50 RWF/L, gukuramo ibyakuweho mu mucyo, na raporo za A4 PDF n'inzandiko za banki muri Excel."}
-            </p>
-          </motion.article>
-        </div>
-      </section>
-
-      {/* 15-Day Free Trial Showcase Banner */}
-      <section className="welcome-trial-banner" aria-labelledby="welcome-trial-title">
-        <motion.div
-          className="welcome-trial-card"
-          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: reduceMotion ? 0 : 0.35 }}
-        >
-          <div className="welcome-trial-eyebrow">
-            <span role="img" aria-label="gift">🎁</span>
-            <span>{language === 'en' ? '15 Days Free Trial' : "Iminsi 15 y'Ubuntu"}</span>
-          </div>
-          <h2 id="welcome-trial-title" className="welcome-trial-headline">
-            {language === 'en'
-              ? 'Start Using Milk System for Free'
-              : 'Tangira Gukoresha Milk System ku Buntu'}
-          </h2>
-          <p className="welcome-trial-subtitle">
-            {language === 'en'
-              ? 'Use the system for the first 15 days at zero cost. During these 15 days, the system measures your actual milk intake, and on day 16 recommends your exact subscription tier based on real production.'
-              : 'Koresha sisitemu mu minsi 15 ya mbere nta kiguzi. Mu gihe cy’iminsi 15, sisitemu izagenda ibara litiro z’amata wakiriye, maze ku munsi wa 16 ikwereke igipimo nyacyo cy’ifatabuguzi rikubereye ukurikije umusaruro wawe.'}
-          </p>
-          <div className="welcome-trial-actions">
             <Link
               href="/register"
-              className="button button-primary welcome-trial-cta"
+              className={`enterprise-btn-primary ${pendingHref === '/register' ? 'is-navigating' : ''}`}
+              onClick={() => setPendingHref('/register')}
             >
-              <span>{language === 'en' ? 'Start Free Trial' : "Fungura Konti y'Ubuntu"}</span>
-              <ArrowRight size={17} aria-hidden="true" />
+              <span>{isEn ? 'Open Account' : 'Fungura Konti'}</span>
+              <ArrowRight size={15} aria-hidden="true" />
             </Link>
+
+            {/* Mobile Menu Toggle Button */}
+            <button
+              type="button"
+              className="enterprise-mobile-toggle"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'}
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
           </div>
-        </motion.div>
-      </section>
+        </div>
 
-      {/* User Personas Section */}
-      <section className="welcome-roles" aria-labelledby="welcome-roles-title">
-        <motion.h2
-          id="welcome-roles-title"
-          initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.6 }}
-          transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.2, 0, 0, 1] }}
-        >
-          {language === 'en' ? 'Two Account Types Built for Your Operations' : "Konti Ebyiri Ziteguwe Ukurikije Icyo Ukora"}
-        </motion.h2>
-        <div className="welcome-role-grid">
-          <motion.article
-            className="welcome-role-card"
-            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: reduceMotion ? 0 : 0.32 }}
-          >
-            <div className="welcome-role-header">
-              <span className="welcome-role-badge">{language === 'en' ? 'Independent Collector' : 'Umucunda Wigenga'}</span>
-              <h3>{t('welcomeRoleCollectorTitle')}</h3>
-            </div>
-            <p>
-              {language === 'en'
-                ? "Manage your direct farmers, track morning and evening milk entries via digital notebook, record deductions, and generate balanced monthly Ukwezi settlements."
-                : "Cunga aborozi bawe b'imbonankubone, andika amata y'igitondo n'umugoroba mu ikaye y'ikoranabuhanga, kanda ibyakuweho, unagenzure ibaruramari rya Ukwezi."}
-            </p>
-            <Link className="welcome-role-action button button-secondary" href="/register?type=COLLECTOR">
-              <span>{language === 'en' ? 'Open Collector Account' : 'Fungura Konti y\'Umucunda'}</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </motion.article>
+        {/* Mobile Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="enterprise-mobile-drawer" role="dialog" aria-modal="true">
+            <nav className="enterprise-mobile-nav">
+              <a
+                href="#capabilities"
+                className="enterprise-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                {isEn ? 'Capabilities' : 'Ubushobozi bwa Sisitemu'}
+              </a>
+              <a
+                href="#workflows"
+                className="enterprise-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                {isEn ? 'How It Works' : 'Imikorere y\'Abacunda n\'Amakusanyirizo'}
+              </a>
+              <a
+                href="#accounts"
+                className="enterprise-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                {isEn ? 'Account Models' : 'Ubwoko bwa Konti'}
+              </a>
+              <a
+                href="#compliance"
+                className="enterprise-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                {isEn ? 'Statutory Ejoheza & Reports' : 'Ejoheza na Raporo'}
+              </a>
+              <div className="enterprise-mobile-divider" />
+              <div className="enterprise-mobile-auth">
+                <Link
+                  href="/login"
+                  className="enterprise-mobile-auth-btn secondary"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {isEn ? 'Sign In to Account' : 'Injira muri Konti'}
+                </Link>
+                <Link
+                  href="/register"
+                  className="enterprise-mobile-auth-btn primary"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {isEn ? 'Open Account (15-Day Free Trial)' : 'Fungura Konti (Iminsi 15 y\'Ubuntu)'}
+                </Link>
+              </div>
+            </nav>
+          </div>
+        )}
+      </header>
 
-          <motion.article
-            className="welcome-role-card"
-            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : 0.06 }}
-          >
-            <div className="welcome-role-header">
-              <span className="welcome-role-badge" style={{ background: 'rgba(22, 129, 171, 0.1)', color: '#1681ab' }}>
-                {language === 'en' ? 'Collection Center / MCC · 15 Days Free' : "Ikigo cy'Ikusanyirizo · Iminsi 15 y'Ubuntu"}
+      {/* 2. Hero Section: Editorial Messaging + High-Fidelity UI Window Showcase */}
+      <section className="enterprise-hero" aria-labelledby="hero-heading">
+        <div className="enterprise-container enterprise-hero-grid">
+          {/* Left Column: Authoritative Editorial Copy */}
+          <div className="enterprise-hero-content">
+            <div className="enterprise-kicker-badge">
+              <span className="enterprise-kicker-dot" />
+              <span>
+                {isEn
+                  ? 'Rwanda National Dairy Platform · Operations & Finance'
+                  : 'Sisitemu y\'Ikusanyirizo ry\'Amata mu Rwanda · Ibaruramari ryizewe'}
               </span>
-              <h3>{t('welcomeRoleCenterTitle')}</h3>
             </div>
-            <p>
-              {language === 'en'
-                ? "Coordinate multiple collectors and their farmers with bulk file imports (Excel, CSV, PDF), rapid spreadsheet intake for 50–200+ farmers, 50 RWF/L Ejoheza compliance, and official A4 PDF & Excel registers."
-                : "Huza abacunda benshi n'aborozi babashamikiyeho ukoresheje kwinjiza dosiye za Excel, CSV, PDF, ibonobono ryihuta rya buri munsi, Ejoheza ya 50 RWF/L, na raporo za A4 PDF na Excel."}
+
+            <h1 id="hero-heading" className="enterprise-hero-title">
+              {isEn
+                ? 'Enterprise Milk Operations & Verified Financial Settlement'
+                : 'Ikoranabuhanga ry\'Ikusanyirizo ry\'Amata n\'Ibaruramari ry\'Ukwezi Rihuye'}
+            </h1>
+
+            <p className="enterprise-hero-summary">
+              {isEn
+                ? 'A purpose-built agricultural software platform connecting collection centers, independent collectors, and dairy farmers. High-speed dual intake recording, automated 50 RWF/L Ejoheza compliance, transparent deductions, and bank-ready payroll reconciliation.'
+                : 'Sisitemu ihuza amakusanyirizo, abacunda n\'aborozi: kwandika amata ya mu gitondo n\'ay\'umugoroba ku muvuduko mwinshi, kubahiriza Ejoheza (50 RWF/L), gukuramo ibyakuweho mu mucyo, no gutegura imbonerahamwe z\'imari ziboneye za banki.'}
             </p>
-            <Link className="welcome-role-action button button-primary" href="/register?type=COLLECTION_CENTER">
-              <span>{language === 'en' ? 'Open Center Account' : 'Fungura Konti y\'Ikigo'}</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </motion.article>
+
+            <div className="enterprise-hero-ctas">
+              <Link
+                href="/register"
+                className="enterprise-btn-hero-primary"
+                onClick={() => setPendingHref('/register')}
+              >
+                <span>{isEn ? 'Start 15-Day Free Evaluation' : 'Tangira Iminsi 15 y\'Ubuntu'}</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <Link
+                href="/login"
+                className="enterprise-btn-hero-secondary"
+                onClick={() => setPendingHref('/login')}
+              >
+                <span>{isEn ? 'Sign In to Workspace' : 'Injira muri Workspace'}</span>
+              </Link>
+            </div>
+
+            {/* Factual Operational Guarantees */}
+            <div className="enterprise-hero-guarantees">
+              <div className="enterprise-guarantee-item">
+                <Clock size={16} className="enterprise-guarantee-icon" />
+                <span>{isEn ? 'Dual Sessions (AM & PM)' : 'Igitondo n\'Umugoroba'}</span>
+              </div>
+              <div className="enterprise-guarantee-item">
+                <ShieldCheck size={16} className="enterprise-guarantee-icon" />
+                <span>{isEn ? 'Statutory 50 RWF/L Ejoheza' : 'Umusanzu wa Ejoheza (50 R/L)'}</span>
+              </div>
+              <div className="enterprise-guarantee-item">
+                <FileSpreadsheet size={16} className="enterprise-guarantee-icon" />
+                <span>{isEn ? 'XLSX, CSV & PDF Interop' : 'Dosiye za Excel, CSV na PDF'}</span>
+              </div>
+              <div className="enterprise-guarantee-item">
+                <FileText size={16} className="enterprise-guarantee-icon" />
+                <span>{isEn ? 'Bank-Ready A4 Registers' : 'Raporo za A4 PDF na Banki'}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Carefully Composed High-Fidelity Product UI Preview */}
+          <div className="enterprise-hero-showcase">
+            <div className="enterprise-window-frame">
+              {/* Browser Chrome Header */}
+              <div className="enterprise-window-chrome">
+                <div className="enterprise-window-dots">
+                  <span className="dot red" />
+                  <span className="dot yellow" />
+                  <span className="dot green" />
+                </div>
+                <div className="enterprise-window-pill">
+                  <Shield size={12} className="enterprise-pill-icon" />
+                  <span>ihuriroryamata.com/app/mcc/milk-intake</span>
+                </div>
+                <div className="enterprise-window-sync demo-showcase-badge">
+                  <span className="sync-pulse demo-pulse" />
+                  <span>{isEn ? 'Demo Showcase · Simulated Data' : 'Icyitegererezo · Imibare y\'Icyitegererezo'}</span>
+                </div>
+              </div>
+
+              {/* Window Content: Realistic Interface Preview */}
+              <div className="enterprise-window-content">
+                {/* Simulated Top Session Bar */}
+                <div className="enterprise-preview-topbar">
+                  <div className="enterprise-preview-session-info">
+                    <span className="preview-label">{isEn ? 'Active Intake' : 'Kwandika Amata'}</span>
+                    <strong className="preview-val">2026-11-26 · {isEn ? 'Morning Session (06:30–09:00)' : 'Igitondo (06:30–09:00)'}</strong>
+                  </div>
+                  <div className="enterprise-preview-center-badge">
+                    <span>Ikigo cy&apos;Ikusanyirizo (MCC)</span>
+                  </div>
+                </div>
+
+                {/* Financial KPI Strip */}
+                <div className="enterprise-preview-metrics">
+                  <div className="preview-metric-box">
+                    <span className="p-metric-label">{isEn ? 'Intake Volume' : 'Litiro Zose'}</span>
+                    <strong className="p-metric-num">1,420.5 L</strong>
+                  </div>
+                  <div className="preview-metric-box">
+                    <span className="p-metric-label">{isEn ? 'Gross Value' : 'Agaciro Mbisi'}</span>
+                    <strong className="p-metric-num">454,560 RWF</strong>
+                  </div>
+                  <div className="preview-metric-box highlighted">
+                    <span className="p-metric-label">Ejoheza (50 RWF/L)</span>
+                    <strong className="p-metric-num text-blue">71,025 RWF</strong>
+                  </div>
+                  <div className="preview-metric-box">
+                    <span className="p-metric-label">{isEn ? 'Net Payable' : 'Ayishyurwa'}</span>
+                    <strong className="p-metric-num text-success">383,535 RWF</strong>
+                  </div>
+                </div>
+
+                {/* Data Grid Preview */}
+                <div className="enterprise-preview-table-wrap">
+                  <table className="enterprise-preview-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>{isEn ? 'Farmer Code' : 'Kode'}</th>
+                        <th>{isEn ? 'Farmer Name' : 'Amazina'}</th>
+                        <th style={{ textAlign: 'right' }}>{isEn ? 'AM (L)' : 'Igitondo'}</th>
+                        <th style={{ textAlign: 'right' }}>{isEn ? 'PM (L)' : 'Umugoroba'}</th>
+                        <th style={{ textAlign: 'right' }}>{isEn ? 'Total' : 'Yose'}</th>
+                        <th style={{ textAlign: 'center' }}>{isEn ? 'Status' : 'Imiterere'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>1</td>
+                        <td className="code-cell">FAR-012</td>
+                        <td className="name-cell">Kamanzi Eric</td>
+                        <td className="num-cell">32.0 L</td>
+                        <td className="num-cell">18.5 L</td>
+                        <td className="num-cell total">50.5 L</td>
+                        <td className="status-cell"><span className="badge-verified">✓ Verified</span></td>
+                      </tr>
+                      <tr>
+                        <td>2</td>
+                        <td className="code-cell">FAR-015</td>
+                        <td className="name-cell">Mukamana Claire</td>
+                        <td className="num-cell">44.0 L</td>
+                        <td className="num-cell">26.0 L</td>
+                        <td className="num-cell total">70.0 L</td>
+                        <td className="status-cell"><span className="badge-verified">✓ Verified</span></td>
+                      </tr>
+                      <tr>
+                        <td>3</td>
+                        <td className="code-cell">FAR-023</td>
+                        <td className="name-cell">Habimana Jean</td>
+                        <td className="num-cell">28.5 L</td>
+                        <td className="num-cell">14.0 L</td>
+                        <td className="num-cell total">42.5 L</td>
+                        <td className="status-cell"><span className="badge-verified">✓ Verified</span></td>
+                      </tr>
+                      <tr>
+                        <td>4</td>
+                        <td className="code-cell">FAR-031</td>
+                        <td className="name-cell">Uwase Alice</td>
+                        <td className="num-cell">19.0 L</td>
+                        <td className="num-cell">12.5 L</td>
+                        <td className="num-cell total">31.5 L</td>
+                        <td className="status-cell"><span className="badge-verified">✓ Verified</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Footer Status */}
+                <div className="enterprise-preview-footer">
+                  <span className="p-footer-tag">{isEn ? 'Demonstration Data (Sample Records)' : 'Imibare y\'Icyitegererezo'}</span>
+                  <span className="p-footer-audit">{isEn ? 'Simulated Interface Preview · Not Production Statistics' : 'Urugero rw\'Imbonerahamwe · Si Imibare Nyamukuru'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Minimalist Footer */}
-      <motion.footer
-        className="welcome-footer"
-        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.4 }}
-        transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.2, 0, 0, 1] }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 8 }}>
-          <Image src="/brand-logo.png" width={32} height={32} alt="" aria-hidden="true" style={{ borderRadius: '50%', objectFit: 'cover' }} />
-          <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#112430' }}>
-            IHURIRO RY&apos;AMATA (Milk System)
-          </h3>
+      {/* 3. Core Capabilities (Pillars Layout) */}
+      <section id="capabilities" className="enterprise-section" aria-labelledby="capabilities-title">
+        <div className="enterprise-container">
+          <div className="enterprise-section-header">
+            <span className="enterprise-section-eyebrow">
+              {isEn ? 'CORE CAPABILITIES' : 'UBUSHOBOZI NYAMUKURU'}
+            </span>
+            <h2 id="capabilities-title" className="enterprise-section-title">
+              {isEn
+                ? 'Architected for High-Speed Dairy Operations'
+                : 'Ikoranabuhanga ryubakiye ku gukemura ibibazo nyabyo by\'amata'}
+            </h2>
+            <p className="enterprise-section-lead">
+              {isEn
+                ? 'Built from operational physical cooperative records and statutory Rwandan dairy regulations. Every workflow guarantees data integrity, entity separation, and audit proofing.'
+                : 'Byakozwe hashingiwe ku nyandiko nyakuri z\'amakusanyirizo no ku mategeko agenga ubworozi mu Rwanda. Buri gikorwa cyubahiriza umutekano w\'imibare n\'ubugenzuzi bwizewe.'}
+            </p>
+          </div>
+
+          <div className="enterprise-pillars-grid">
+            {/* Pillar 1 */}
+            <article className="enterprise-pillar-card">
+              <div className="enterprise-pillar-icon-wrap">
+                <Milk size={22} className="enterprise-pillar-icon" />
+              </div>
+              <h3 className="enterprise-pillar-title">
+                {isEn ? 'Dual-Session Rapid Intake' : 'Kwandika Amata mu Gitondo n\'Umugoroba'}
+              </h3>
+              <p className="enterprise-pillar-desc">
+                {isEn
+                  ? 'Record high-volume milk deliveries with numeric keypad navigation in spreadsheet-style grids or the digital notebook matrix. Supports keyboard shortcuts, instant row summing, and modification audit history.'
+                  : 'Andika amata yose y\'umunsi ukoresheje imbonerahamwe yihuta cyangwa ikaye y\'ikoranabuhanga. Yemerera gukoresha buto za clavier, kubara ako kanya, no kubika amateka y\'ibyahinduwe.'}
+              </p>
+              <ul className="enterprise-pillar-list">
+                <li><Check size={14} /> {isEn ? 'Morning & Evening distinct session tracking' : 'Gutandukanya igitondo n\'umugoroba'}</li>
+                <li><Check size={14} /> {isEn ? 'Batch saving with instant audit logs' : 'Kubika byinshi icyarimwe hamwe n\'amateka'}</li>
+                <li><Check size={14} /> {isEn ? 'Offline-resilient browser draft recovery' : 'Kugumana amakuru niyo interineti yagenda'}</li>
+              </ul>
+            </article>
+
+            {/* Pillar 2 */}
+            <article className="enterprise-pillar-card">
+              <div className="enterprise-pillar-icon-wrap">
+                <Upload size={22} className="enterprise-pillar-icon" />
+              </div>
+              <h3 className="enterprise-pillar-title">
+                {isEn ? 'Universal Multi-Format Bulk Import' : 'Kwinjiza Dosiye (Excel, CSV na PDF)'}
+              </h3>
+              <p className="enterprise-pillar-desc">
+                {isEn
+                  ? 'Eliminate manual registration bottlenecks. Import hundreds of farmers or collectors from Excel (.xlsx, .xls), CSV, or digital PDF files with intelligent heading recognition and pre-import validation.'
+                  : 'Ruhuka kwandika umuntu ku wundi. Injiza amagana y\'aborozi cyangwa abacunda icyarimwe uhereye kuri Excel, CSV cyangwa PDF, hamwe n\'igenzura ry\'amakosa mbere yo kwemeza.'}
+              </p>
+              <ul className="enterprise-pillar-list">
+                <li><Check size={14} /> {isEn ? 'Intelligent column alias auto-detection' : 'Kumenya inkingi za dosiye mu buryo bwikora'}</li>
+                <li><Check size={14} /> {isEn ? 'Rwandan phone format normalization (078/079/072/073)' : 'Gukosora nimero za telefoni zo mu Rwanda'}</li>
+                <li><Check size={14} /> {isEn ? 'Duplicate detection and inline error correction' : 'Gukumira ibisubiyemo no gukosora mbere yo kubika'}</li>
+              </ul>
+            </article>
+
+            {/* Pillar 3 */}
+            <article className="enterprise-pillar-card">
+              <div className="enterprise-pillar-icon-wrap">
+                <ShieldCheck size={22} className="enterprise-pillar-icon" />
+              </div>
+              <h3 className="enterprise-pillar-title">
+                {isEn ? 'Statutory 50 RWF/L Ejoheza & Deductions' : 'Umusanzu wa Ejoheza (50 RWF/L) n\'Ibyakuweho'}
+              </h3>
+              <p className="enterprise-pillar-desc">
+                {isEn
+                  ? 'Strict statutory compliance with Rwanda’s national long-term savings scheme. Permanently fixed at 50 RWF per liter, calculated independently for collectors and farmers without pooling or duplicate deductions.'
+                  : 'Kubaha amategeko ya gahunda y\'ubwizigame ya Ejoheza. Igipimo gihoraho cya 50 RWF kuri buri litiro cyanditswe, kibarirwa buri muntu ukwe nta gukuba kabiri cyangwa guhuza umutungo.'}
+              </p>
+              <ul className="enterprise-pillar-list">
+                <li><Check size={14} /> {isEn ? 'Exact entity-specific 50 RWF/L calculation' : 'Kubara 50 RWF/L kuri buri mucunda n\'umworozi'}</li>
+                <li><Check size={14} /> {isEn ? 'Safe debt recovery and balance carryover' : 'Kwishyuza imyenda no kuyimura neza'}</li>
+                <li><Check size={14} /> {isEn ? 'Zero leakage: farmer deductions never added to collector' : 'Gukumira ko iby\'aborozi byongera gukurwa ku mucunda'}</li>
+              </ul>
+            </article>
+
+            {/* Pillar 4 */}
+            <article className="enterprise-pillar-card">
+              <div className="enterprise-pillar-icon-wrap">
+                <FileText size={22} className="enterprise-pillar-icon" />
+              </div>
+              <h3 className="enterprise-pillar-title">
+                {isEn ? 'Bank-Grade Payroll & A4 Reports' : 'Payroll ya Banki na Raporo za A4 PDF'}
+              </h3>
+              <p className="enterprise-pillar-desc">
+                {isEn
+                  ? 'Generate official printable A4 PDF documents and formatted Excel rosters with clean multi-page headers, exact statutory totals, and authenticated tenant isolation. Approved periods freeze historical numbers.'
+                  : 'Sohora inyandiko za A4 PDF n\'inzandiko za banki muri Excel zifite imitwe iboneye kuri buri paji n\'imibare yuzuye. Iyo ukwezi kwemejwe, imibare y\'amateka irafungwa ntihindurwe.'}
+              </p>
+              <ul className="enterprise-pillar-list">
+                <li><Check size={14} /> {isEn ? '7 standardized printable A4 PDF statement types' : 'Ubwoko 7 bw\'inyandiko za A4 PDF zo gucapa'}</li>
+                <li><Check size={14} /> {isEn ? 'Consolidated farmer payment registers for banks' : 'Inzandiko z\'iyishyurwa z\'aborozi ziteguye banki'}</li>
+                <li><Check size={14} /> {isEn ? 'Period locking prevents retroactive modifications' : 'Gufunga ibihe byishyuwe birinda impinduka'}</li>
+              </ul>
+            </article>
+          </div>
         </div>
-        <p style={{ margin: '0 0 14px', fontSize: '0.875rem', color: '#637782' }}>
-          {language === 'en'
-            ? "Milk collection management and collector accounting."
-            : "Gucunga ikusanya ry'amata n'ibaruramari ry'abacunda."}
-        </p>
-        <div className="welcome-contact">
-          <span>© {copyrightYear} Milk System Technologies Ltd.</span>
-          <a href="mailto:snemeyimana@gmail.com" className="welcome-contact-email">
-            Twandikire: snemeyimana@gmail.com
-          </a>
+      </section>
+
+      {/* 4. Independent Workflows Breakdown */}
+      <section id="workflows" className="enterprise-section enterprise-alt-bg" aria-labelledby="workflows-title">
+        <div className="enterprise-container">
+          <div className="enterprise-section-header">
+            <span className="enterprise-section-eyebrow">
+              {isEn ? 'OPERATIONAL WORKFLOWS' : 'IMIKORERE YA BURI KONTI'}
+            </span>
+            <h2 id="workflows-title" className="enterprise-section-title">
+              {isEn
+                ? 'Two Independent Operational Architectures'
+                : 'Uburyo Bubiri Butandukanye Bw\'Imikorere'}
+            </h2>
+            <p className="enterprise-section-lead">
+              {isEn
+                ? 'Whether operating as an independent milk collector or a multi-collector collection center, IHURIRO RY\'AMATA provides the exact tailored workspace without confusing permissions or features.'
+                : 'Waba uri umucunda wigenga cyangwa ikigo cy\'ikusanyirizo ry\'amata gihuza abacunda benshi, buri konti igira uburyo bwayo bwihariye butabangamira indi.'}
+            </p>
+          </div>
+
+          <div className="enterprise-workflows-grid">
+            {/* Workflow 1: Independent Collector */}
+            <div className="enterprise-workflow-column">
+              <div className="enterprise-workflow-header collector">
+                <Users size={22} className="enterprise-workflow-icon" />
+                <div>
+                  <span className="enterprise-workflow-tag">{isEn ? 'Account Type 1' : 'Ubwoko bwa 1'}</span>
+                  <h3 className="enterprise-workflow-heading">
+                    {isEn ? 'Independent Collector Workflow' : 'Konti y\'Umucunda Wigenga'}
+                  </h3>
+                </div>
+              </div>
+
+              <div className="enterprise-workflow-steps">
+                <div className="enterprise-step-item">
+                  <div className="enterprise-step-number">01</div>
+                  <div className="enterprise-step-content">
+                    <h4>{isEn ? 'Direct Farmer Roster' : 'Gucunga Aborozi Bawe'}</h4>
+                    <p>{isEn ? 'Register farmers, assign local codes, and manage account details under your direct ownership.' : 'Andika aborozi bawe, bahe kode z\'akarere, kandi ucunge imyirondoro yabo mu buryo bwawe bwite.'}</p>
+                  </div>
+                </div>
+
+                <div className="enterprise-step-item">
+                  <div className="enterprise-step-number">02</div>
+                  <div className="enterprise-step-content">
+                    <h4>{isEn ? 'Digital Notebook Matrix (Ifishi)' : 'Ifishi y\'Ikoranabuhanga'}</h4>
+                    <p>{isEn ? 'Record daily intake for morning and evening with instant cell calculation and local draft backup.' : 'Andika amata ya buri munsi mu gitondo n\'umugoroba hamwe n\'ibarurishamibare ryikora.'}</p>
+                  </div>
+                </div>
+
+                <div className="enterprise-step-item">
+                  <div className="enterprise-step-number">03</div>
+                  <div className="enterprise-step-content">
+                    <h4>{isEn ? 'Deductions & Debt Recovery' : 'Ibyakuweho n\'Imyenda'}</h4>
+                    <p>{isEn ? 'Track feed advances, animal health costs, and automatically carry forward outstanding debts.' : 'Genzura ibyagujijwe aborozi, imiti y\'amatungo, no gukuramo imyenda mu buryo bunoze.'}</p>
+                  </div>
+                </div>
+
+                <div className="enterprise-step-item">
+                  <div className="enterprise-step-number">04</div>
+                  <div className="enterprise-step-content">
+                    <h4>{isEn ? 'Ukwezi Settlement Reconciliation' : 'Ibaruramari ry\'Ukwezi (Ukwezi)'}</h4>
+                    <p>{isEn ? 'Generate balanced monthly Ukwezi statements, verify farmer balances, and print delivery receipts.' : 'Kora imbonerahamwe yuzuye y\'ukwezi, genzura ibyo buri mworozi yishyurwa, unacape ifishi.'}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="enterprise-workflow-footer">
+                <Link href="/register?type=COLLECTOR" className="enterprise-workflow-btn">
+                  <span>{isEn ? 'Open Collector Account' : 'Fungura Konti y\'Umucunda'}</span>
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
+
+            {/* Workflow 2: Collection Center (MCC) */}
+            <div className="enterprise-workflow-column">
+              <div className="enterprise-workflow-header mcc">
+                <Building2 size={22} className="enterprise-workflow-icon" />
+                <div>
+                  <span className="enterprise-workflow-tag">{isEn ? 'Account Type 2' : 'Ubwoko bwa 2'}</span>
+                  <h3 className="enterprise-workflow-heading">
+                    {isEn ? 'Collection Center (MCC) Workflow' : 'Konti y\'Ikigo cy\'Ikusanyirizo (MCC)'}
+                  </h3>
+                </div>
+              </div>
+
+              <div className="enterprise-workflow-steps">
+                <div className="enterprise-step-item">
+                  <div className="enterprise-step-number">01</div>
+                  <div className="enterprise-step-content">
+                    <h4>{isEn ? 'Multi-Collector Coordination' : 'Guhuza Abacunda Benshi'}</h4>
+                    <p>{isEn ? 'Manage multiple collectors with optional farmer grouping (Mode A: Collector-only or Mode B: Collector + Farmers).' : 'Cunga abacunda benshi bashamikiweho n\'aborozi (Mode A: Abacunda gusa, cyangwa Mode B: Abacunda n\'Aborozi).'}</p>
+                  </div>
+                </div>
+
+                <div className="enterprise-step-item">
+                  <div className="enterprise-step-number">02</div>
+                  <div className="enterprise-step-content">
+                    <h4>{isEn ? 'Rapid Spreadsheet Daily Intake' : 'Ibonobono Ryihuta rya Buri Munsi'}</h4>
+                    <p>{isEn ? 'High-density grid intake for 50–200+ farmers per collector in seconds, complete with revision audit trail.' : 'Imbonerahamwe yandika aborozi 50–200+ mu masegonda make, ibika uburyo bwose bwo gukosora.'}</p>
+                  </div>
+                </div>
+
+                <div className="enterprise-step-item">
+                  <div className="enterprise-step-number">03</div>
+                  <div className="enterprise-step-content">
+                    <h4>{isEn ? 'Statutory Ejoheza & Payroll' : 'Ejoheza (50 RWF/L) na Payroll'}</h4>
+                    <p>{isEn ? 'Independent 50 RWF/L deduction per entity, bi-monthly consolidation (1–15 & 16–End), and zero pooling.' : 'Umusanzu wa 50 RWF kuri litiro, guhuriza hamwe ibihe byombi by\'ukwezi, nta kuvanga umutungo.'}</p>
+                  </div>
+                </div>
+
+                <div className="enterprise-step-item">
+                  <div className="enterprise-step-number">04</div>
+                  <div className="enterprise-step-content">
+                    <h4>{isEn ? 'A4 PDF & Bank Payment Rosters' : 'Raporo za A4 PDF n\'Imbonerahamwe ya Banki'}</h4>
+                    <p>{isEn ? 'Export signed A4 PDFs, official collector pay stubs, and consolidated farmer distribution files for bank disbursement.' : 'Sohora dosiye za A4 PDF zemejwe, payroll y\'abacunda, n\'urutonde rwo kohereza muri banki.'}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="enterprise-workflow-footer">
+                <Link href="/register?type=COLLECTION_CENTER" className="enterprise-workflow-btn primary">
+                  <span>{isEn ? 'Open Center Account · 15 Days Free' : 'Fungura Konti y\'Ikigo · Iminsi 15 y\'Ubuntu'}</span>
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
-      </motion.footer>
-    </main>
+      </section>
+
+      {/* 5. Account Selection & 15-Day Free Trial Notice */}
+      <section id="accounts" className="enterprise-section" aria-labelledby="accounts-title">
+        <div className="enterprise-container">
+          <div className="enterprise-trial-box">
+            <div className="enterprise-trial-text">
+              <span className="enterprise-trial-badge">
+                {isEn ? 'Transparent Evaluation' : 'Isuzuma Ryeruye'}
+              </span>
+              <h2 id="accounts-title" className="enterprise-trial-title">
+                {isEn ? '15 Days Full Evaluation at Zero Cost' : 'Iminsi 15 y\'Ubuntu Nta Kiguzi cy\'Ibanze'}
+              </h2>
+              <p className="enterprise-trial-desc">
+                {isEn
+                  ? 'Experience the complete platform for the first 15 days without requiring upfront credit card details. The system measures your actual production volume during this trial period, and on day 16 recommends the exact subscription tier tailored to your operational scale.'
+                  : 'Koresha sisitemu yose mu minsi 15 ya mbere nta kiguzi cyangwa ikarita ya banki usabwe. Sisitemu izagenda ibara ingano y\'amata yakiriwe muri icyo gihe, maze ku munsi wa 16 ikwereke igipimo cyiza cy\'ifatabuguzi rijyanye n\'umusaruro wawe nyakuri.'}
+              </p>
+            </div>
+            <div className="enterprise-trial-cta-wrap">
+              <Link href="/register" className="enterprise-btn-trial">
+                <span>{isEn ? 'Start 15-Day Free Trial' : 'Tangira Iminsi 15 y\'Ubuntu'}</span>
+                <ArrowRight size={16} />
+              </Link>
+              <span className="enterprise-trial-note">
+                {isEn ? 'Instant activation · Full feature access' : 'Konti ifunguka ako kanya · Serivisi zose zarafunguwe'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Enterprise Legal & Platform Footer */}
+      <footer id="compliance" className="enterprise-footer">
+        <div className="enterprise-container enterprise-footer-inner">
+          <div className="enterprise-footer-brand">
+            <div className="enterprise-footer-logo-row">
+              <Image
+                src="/brand-logo.png"
+                width={32}
+                height={32}
+                alt="IHURIRO RY'AMATA"
+                className="enterprise-footer-logo"
+              />
+              <span className="enterprise-footer-title">IHURIRO RY&apos;AMATA</span>
+            </div>
+            <p className="enterprise-footer-tagline">
+              {isEn
+                ? 'Agricultural technology infrastructure for milk collection centers, independent collectors, and dairy farmers across Rwanda.'
+                : 'Ikoranabuhanga rigamije guteza imbere imicungire y\'amakusanyirizo y\'amata, abacunda, n\'aborozi bo mu Rwanda.'}
+            </p>
+            <span className="enterprise-footer-copy">
+              © {copyrightYear} Milk System Technologies Ltd. All rights reserved.
+            </span>
+          </div>
+
+          <div className="enterprise-footer-nav-col">
+            <h4 className="enterprise-footer-nav-title">{isEn ? 'Platform' : 'Sisitemu'}</h4>
+            <a href="#capabilities">{isEn ? 'Capabilities' : 'Ubushobozi'}</a>
+            <a href="#workflows">{isEn ? 'Collector Operations' : 'Imikorere y\'Umucunda'}</a>
+            <a href="#workflows">{isEn ? 'Collection Center Operations' : 'Imikorere y\'Ikigo'}</a>
+            <a href="#compliance">{isEn ? 'Statutory Ejoheza' : 'Umusanzu wa Ejoheza'}</a>
+          </div>
+
+          <div className="enterprise-footer-nav-col">
+            <h4 className="enterprise-footer-nav-title">{isEn ? 'Workspaces' : 'Konti'}</h4>
+            <Link href="/login">{isEn ? 'Sign In to Workspace' : 'Injira muri Konti'}</Link>
+            <Link href="/register?type=COLLECTOR">{isEn ? 'Collector Registration' : 'Konti y\'Umucunda'}</Link>
+            <Link href="/register?type=COLLECTION_CENTER">{isEn ? 'MCC Registration (15 Days Free)' : 'Konti y\'Ikigo (Ubuntu)'}</Link>
+            <Link href="/forgot-password">{isEn ? 'Password Recovery' : 'Gusubirishamo Ijambobanga'}</Link>
+          </div>
+
+          <div className="enterprise-footer-nav-col">
+            <h4 className="enterprise-footer-nav-title">{isEn ? 'Governance & Contact' : 'Ubufasha'}</h4>
+            <span className="footer-contact-item">support@ihuriroryamata.com</span>
+            <span className="footer-contact-item">snemeyimana@gmail.com</span>
+            <span className="footer-contact-item">{isEn ? 'Republic of Rwanda' : 'Repubulika y\'u Rwanda'}</span>
+          </div>
+        </div>
+      </footer>
+    </div>
   );
 }

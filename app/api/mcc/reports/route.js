@@ -22,13 +22,38 @@ export async function GET(request) {
     const now = new Date();
     const year = Number(params.get('year')) || now.getFullYear();
     const month = Number(params.get('month')) || (now.getMonth() + 1);
+    const periodType = params.get('periodType') || 'monthly';
+    const collectorId = params.get('collectorId') ? Number(params.get('collectorId')) : null;
 
-    const monthly = await mccService.getMonthlyConsolidation({
+    if (collectorId) {
+      const colReport = await mccService.getIndividualCollectorUkweziReport({
+        ownerUserId: user.id,
+        collectorId,
+        periodType,
+        year,
+        month,
+      });
+      return NextResponse.json(colReport);
+    }
+
+    if (periodType === 'monthly') {
+      const monthly = await mccService.getMonthlyConsolidation({
+        ownerUserId: user.id,
+        year,
+        month,
+        includeFarmers: true,
+      });
+      return NextResponse.json(monthly);
+    }
+
+    const summary = await mccService.getPeriodSummary({
       ownerUserId: user.id,
+      periodType,
       year,
       month,
+      includeFarmers: true,
     });
-    return NextResponse.json(monthly);
+    return NextResponse.json(summary);
   } catch (error) {
     return respondError(error, 'Failed to load general reports.');
   }

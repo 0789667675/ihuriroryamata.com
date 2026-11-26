@@ -5,6 +5,7 @@ const fs = require('node:fs');
 
 const mccService = require('../lib/services/mcc-service');
 const mccPdfService = require('../lib/services/mcc-pdf-service');
+const mccExcelService = require('../lib/services/mcc-excel-service');
 const mccImportService = require('../lib/services/mcc-import-service');
 const { requireAccountType } = require('../lib/security/account-access.js');
 
@@ -1223,4 +1224,174 @@ test('MCC Service: batchRecordDailyMilk handles rapid spreadsheet updates, audit
   const rec102 = mockDbRecords.find((r) => r.mccFarmerId === 102);
   assert.ok(rec102);
   assert.equal(rec102.totalLiters, 45.0);
+});
+
+test('MCC Ukwezi Reporting: 20 collectors, 150 farmers, individual & overall PDF/Excel documents with pagination & continuation', async () => {
+  // 1. Mock 20 collectors
+  const mockCollectors = [];
+  for (let c = 1; c <= 20; c++) {
+    mockCollectors.push({
+      id: c,
+      collectorCode: `COL-${String(c).padStart(3, '0')}`,
+      name: `Collector ${c} Rugamba`,
+      phone: `0788100${String(c).padStart(3, '0')}`,
+      nationalId: `11990800123450${String(c).padStart(2, '0')}`,
+      bankName: c % 2 === 0 ? 'BK' : 'BPR',
+      accountNumber: `4001234567${String(c).padStart(2, '0')}`,
+      customPricePerLiter: 380 + (c % 5) * 5,
+      customAdditionalRate: 5,
+    });
+  }
+
+  // 2. Mock 150 farmers assigned evenly across the 20 collectors
+  const mockFarmers = [];
+  for (let f = 1; f <= 150; f++) {
+    const assignedCol = mockCollectors[(f - 1) % 20];
+    mockFarmers.push({
+      id: 100 + f,
+      farmerCode: `FAR-${String(f).padStart(3, '0')}`,
+      name: `Farmer ${f} Nkurunziza`,
+      phone: `0788200${String(f).padStart(3, '0')}`,
+      nationalId: `11985800123450${String(f).padStart(2, '0')}`,
+      bankName: 'BK',
+      accountNumber: `000123456${String(f).padStart(3, '0')}`,
+      mccCollectorId: assignedCol.id,
+      collectorName: assignedCol.name,
+    });
+  }
+
+  // 3. Mock valid milk records for each farmer (10L morning + 5L evening = 15L daily)
+  const mockMilkRecords = [];
+  mockFarmers.forEach((farmer) => {
+    mockMilkRecords.push({
+      id: 1000 + farmer.id,
+      mccCollectorId: farmer.mccCollectorId,
+      mccFarmerId: farmer.id,
+      recordDate: '2026-11-05',
+      morningLiters: 10.0,
+      eveningLiters: 5.0,
+      totalLiters: 15.0,
+      status: 'valid',
+    });
+  });
+
+  // Also collector-level milk records (representing the aggregated collector milk delivered to the MCC tank)
+  mockCollectors.forEach((collector) => {
+    const assigned = mockFarmers.filter((f) => f.mccCollectorId === collector.id);
+    const totalAssignedLitres = assigned.length * 15.0;
+    mockMilkRecords.push({
+      id: 5000 + collector.id,
+      mccCollectorId: collector.id,
+      mccFarmerId: null, // Collector intake
+      recordDate: '2026-11-05',
+      morningLiters: totalAssignedLitres * (2 / 3),
+      eveningLiters: totalAssignedLitres * (1 / 3),
+      totalLiters: totalAssignedLitres,
+      status: 'valid',
+    });
+  });
+
+  const mockRepo = {
+    getSettings: async () => ({
+      accountingMode: 'MODE_B',
+      farmerAccountingEnabled: true,
+      baseMilkPrice: 400,
+      additionalRate: 0,
+    }),
+    listCollectors: async () => mockCollectors,
+    listFarmers: async () => ({ data: mockFarmers }),
+    listDailyMilk: async () => mockMilkRecords,
+    listFinancials: async () => [
+      // Sample operational deductions
+      { mccCollectorId: 1, amount: 2500, category: 'Transport' },
+      { mccFarmerId: 101, amount: 1000, category: 'Dawa' },
+    ],
+    getCollectorById: async (_, id) => mockCollectors.find((c) => c.id === Number(id)),
+  };
+
+  // 4. Calculate period data with full farmer inclusion
+  const periodData = await mccService.calculatePeriodData({
+    ownerUserId: 42,
+    periodType: 'first-half',
+    year: 2026,
+    month: 11,
+    includeFarmers: true,
+    repository: mockRepo,
+  });
+
+  // Verify counts
+  assert.equal(periodData.collectors.length, 20);
+  assert.equal(periodData.farmers.length, 150);
+
+  // Total farmer volume: 150 farmers * 15.0 L = 2250.0 L
+  assert.equal(periodData.totalFarmerVolume, 2250.0);
+
+  // Verify each collector has assigned farmers count populated
+  periodData.collectors.forEach((col) => {
+    const expectedFarmers = mockFarmers.filter((f) => f.mccCollectorId === col.collectorId).length;
+    assert.equal(col.assignedFarmersCount, expectedFarmers);
+    assert.ok(col.assignedFarmersCount >= 7); // 150 / 20 = 7.5
+  });
+
+  // Verify Ejoheza rate is strictly 50 RWF/L independently calculated for collectors and farmers
+  periodData.collectors.forEach((col) => {
+    assert.equal(col.ejohezaRate, 50);
+    assert.equal(col.ejohezaAmount, col.totalLiters * 50);
+  });
+  periodData.farmers.forEach((farmer) => {
+    assert.equal(farmer.ejohezaRate, 50);
+    assert.equal(farmer.ejohezaAmount, farmer.totalLiters * 50);
+  });
+
+  // 5. Test Overall Collectors PDF document generation (A4 landscape with continuation)
+  const overallPdfBuffer = await mccPdfService.renderOverallCollectorsReport({
+    org: periodData.settings,
+    period: periodData,
+    collectors: periodData.collectors,
+    farmers: periodData.farmers,
+  });
+
+  assert.ok(Buffer.isBuffer(overallPdfBuffer));
+  assert.equal(overallPdfBuffer.subarray(0, 4).toString(), '%PDF');
+  assert.ok(overallPdfBuffer.length > 50000, `Overall PDF buffer size ${overallPdfBuffer.length} should exceed 50KB for 20 collectors + 150 farmers`);
+
+  // 6. Test Individual Collector Ukwezi PDF document generation
+  const col1 = periodData.collectors[0];
+  const col1Farmers = periodData.farmers.filter((f) => f.collectorId === col1.collectorId);
+  const indPdfBuffer = await mccPdfService.renderIndividualCollectorUkweziReport({
+    org: periodData.settings,
+    period: periodData,
+    collector: col1,
+    milkEntries: mockMilkRecords.filter((m) => m.mccCollectorId === col1.collectorId),
+    farmers: col1Farmers,
+  });
+
+  assert.ok(Buffer.isBuffer(indPdfBuffer));
+  assert.equal(indPdfBuffer.subarray(0, 4).toString(), '%PDF');
+  assert.ok(indPdfBuffer.length > 15000);
+
+  // 7. Test Overall Collectors Excel document generation
+  const overallExcelBuffer = await mccExcelService.generateOverallCollectorsExcel({
+    org: periodData.settings,
+    period: periodData,
+    collectors: periodData.collectors,
+    farmers: periodData.farmers,
+  });
+
+  assert.ok(Buffer.isBuffer(overallExcelBuffer));
+  assert.equal(overallExcelBuffer.subarray(0, 2).toString(), 'PK'); // Valid XLSX ZIP archive
+  assert.ok(overallExcelBuffer.length > 15000);
+
+  // 8. Test Individual Collector Excel document generation
+  const indExcelBuffer = await mccExcelService.generateIndividualCollectorExcel({
+    org: periodData.settings,
+    period: periodData,
+    collector: col1,
+    milkEntries: mockMilkRecords.filter((m) => m.mccCollectorId === col1.collectorId),
+    farmers: col1Farmers,
+  });
+
+  assert.ok(Buffer.isBuffer(indExcelBuffer));
+  assert.equal(indExcelBuffer.subarray(0, 2).toString(), 'PK');
+  assert.ok(indExcelBuffer.length > 10000);
 });

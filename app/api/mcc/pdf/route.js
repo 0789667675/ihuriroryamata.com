@@ -29,7 +29,52 @@ export async function GET(request) {
     let pdfBuffer;
     let filename = `MCC-${documentType}-${year}-${month}.pdf`;
 
-    if (documentType === 'individual_collector_payroll') {
+    if (documentType === 'individual_collector_report') {
+      if (!collectorId) return NextResponse.json({ message: 'collectorId is required.' }, { status: 400 });
+      const reportData = await mccService.getIndividualCollectorUkweziReport({
+        ownerUserId: user.id,
+        collectorId,
+        periodType,
+        year,
+        month,
+      });
+      pdfBuffer = await mccPdfService.renderIndividualCollectorUkweziReport({
+        org: reportData.org,
+        period: reportData.period,
+        collector: reportData.collector,
+        milkEntries: reportData.milkEntries,
+        farmers: reportData.farmers,
+      });
+      const safeCode = (reportData.collector.collectorCode || reportData.collector.name || 'collector').replace(/[^a-zA-Z0-9_-]/g, '_');
+      filename = `Ukwezi-Collector-${safeCode}-${year}-${month}-${periodType}.pdf`;
+
+    } else if (documentType === 'overall_collectors_report' || documentType === 'consolidated_collectors_report') {
+      let periodSummary;
+      if (periodType === 'monthly') {
+        periodSummary = await mccService.getMonthlyConsolidation({
+          ownerUserId: user.id,
+          year,
+          month,
+          includeFarmers: true,
+        });
+      } else {
+        periodSummary = await mccService.getPeriodSummary({
+          ownerUserId: user.id,
+          periodType,
+          year,
+          month,
+          includeFarmers: true,
+        });
+      }
+      pdfBuffer = await mccPdfService.renderOverallCollectorsReport({
+        org,
+        period: periodSummary,
+        collectors: periodSummary.collectors,
+        farmers: periodSummary.farmers,
+      });
+      filename = `MCC-Overall-Collectors-Report-${year}-${month}-${periodType}.pdf`;
+
+    } else if (documentType === 'individual_collector_payroll') {
       if (!collectorId) return NextResponse.json({ message: 'collectorId is required.' }, { status: 400 });
       const collector = await mccService.getCollector({ ownerUserId: user.id, id: collectorId });
       const periodSummary = await mccService.getPeriodSummary({ ownerUserId: user.id, periodType, year, month });

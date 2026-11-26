@@ -52,7 +52,7 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --hostname 127.0.0.1 --port ${testPort}`,
     url: `${baseURL}/manifest.webmanifest`,
-    reuseExistingServer: false,
+    reuseExistingServer: true,
     timeout: 120_000,
     env: localTestEnv,
   },

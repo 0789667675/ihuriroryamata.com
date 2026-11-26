@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
 
 interface MCCUkweziProps {
@@ -15,6 +15,9 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
   const [summary, setSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [approving, setApproving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCollectorFilter, setSelectedCollectorFilter] = useState('');
+  const [expandedCollectorIds, setExpandedCollectorIds] = useState<Record<number, boolean>>({});
 
   const isEn = lang === 'en';
 
@@ -63,6 +66,15 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
     }
   };
 
+  // Overall Reports
+  const downloadOverallPdf = () => {
+    window.open(`/api/mcc/pdf?documentType=overall_collectors_report&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+  };
+
+  const downloadOverallExcel = () => {
+    window.open(`/api/mcc/excel?documentType=overall_collectors_report&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+  };
+
   const download15DayPdf = () => {
     window.open(`/api/mcc/pdf?documentType=15day_accounting_report&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
   };
@@ -71,8 +83,41 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
     window.open(`/api/mcc/excel?documentType=15day_accounting_report&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
   };
 
+  // Individual Collector Reports
+  const downloadCollectorPdf = (collectorId: number) => {
+    window.open(`/api/mcc/pdf?documentType=individual_collector_report&collectorId=${collectorId}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+  };
+
+  const downloadCollectorExcel = (collectorId: number) => {
+    window.open(`/api/mcc/excel?documentType=individual_collector_report&collectorId=${collectorId}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+  };
+
+  const toggleExpand = (collectorId: number) => {
+    setExpandedCollectorIds((prev) => ({
+      ...prev,
+      [collectorId]: !prev[collectorId],
+    }));
+  };
+
   const isApproved = summary?.status === 'Approved' || summary?.status === 'Partially paid' || summary?.status === 'Paid';
-  const collectors = summary?.collectors || [];
+  const rawCollectors = summary?.collectors || [];
+  const allFarmers = summary?.farmers || [];
+
+  // Filter collectors by search query and selection
+  const filteredCollectors = useMemo(() => {
+    return rawCollectors.filter((c: any) => {
+      if (selectedCollectorFilter && String(c.collectorId) !== String(selectedCollectorFilter)) {
+        return false;
+      }
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      const name = (c.collectorName || '').toLowerCase();
+      const code = (c.collectorCode || '').toLowerCase();
+      const bank = (c.bankName || '').toLowerCase();
+      const acc = (c.accountNumber || '').toLowerCase();
+      return name.includes(q) || code.includes(q) || bank.includes(q) || acc.includes(q);
+    });
+  }, [rawCollectors, searchQuery, selectedCollectorFilter]);
 
   return (
     <div className="mcc-container">
@@ -81,13 +126,13 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
         <div className="mcc-card-header-row">
           <div>
             <div className="mcc-badge mcc-badge-primary">
-              {isEn ? 'FIFTEEN-DAY UKWEZI ACCOUNTING (DOCUMENT 5)' : 'IBARURAMARI RY\'IMINSI 15 (UKWEZI)'}
+              {isEn ? 'FIFTEEN-DAY UKWEZI ACCOUNTING & REPORTING' : 'IBARURAMARI N\'INGENZURA RY\'IMINSI 15 (UKWEZI)'}
             </div>
             <h1 className="mcc-card-title">{isEn ? '15-Day Ukwezi Accounting' : 'Ibaruramari ry\'Ukwezi (Iminsi 15)'}</h1>
             <p className="mcc-card-subtitle">
               {isEn
-                ? 'Cooperative milk accounting for Period 1 (1–15) and Period 2 (16–Month End). Complete reconciliation and approvals.'
-                : 'Ibarurishamari ry\'iminsi 15 (1–15 n\'iya 16–Impera). Kwemeza imibare n\'ubugenzuzi bwa buri mucunda.'}
+                ? 'Cooperative milk accounting for Period 1 (1–15) and Period 2 (16–Month End). Complete collector reconciliation with grouped farmer details.'
+                : 'Ibarurishamari ry\'iminsi 15 (1–15 n\'iya 16–Impera). Kwemeza imibare n\'ubugenzuzi bwa buri mucunda n\'aborozi ashamikiyeho.'}
             </p>
           </div>
           <div className="mcc-hero-actions">
@@ -95,40 +140,58 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
               <button
                 type="button"
                 className="mcc-btn mcc-btn-success"
-                disabled={approving || collectors.length === 0}
+                disabled={approving || rawCollectors.length === 0}
                 onClick={handleApprove}
               >
-                {approving ? (isEn ? 'Approving...' : 'Biri kwemezwa...') : (isEn ? '✓ Approve 15-Day Report' : '✓ Emeza Raporo y\'Iminsi 15')}
+                {approving ? (isEn ? 'Approving...' : 'Biri kwemezwa...') : (isEn ? '✓ Approve Period' : '✓ Emeza Raporo')}
               </button>
             )}
             <button
               type="button"
               className="mcc-btn mcc-btn-primary"
-              onClick={download15DayPdf}
+              onClick={downloadOverallPdf}
+              title={isEn ? 'Download Overall Collectors Ukwezi PDF' : 'Kurohamo Raporo Rusange y\'Abacunda (PDF)'}
             >
-              {isEn ? '📄 15-Day PDF' : '📄 Raporo y\'Iminsi 15 (PDF)'}
+              {isEn ? '📄 Overall PDF' : '📄 Raporo Rusange (PDF)'}
+            </button>
+            <button
+              type="button"
+              className="mcc-btn mcc-btn-secondary"
+              onClick={downloadOverallExcel}
+              title={isEn ? 'Download Overall Collectors Ukwezi Excel' : 'Kurohamo Raporo Rusange y\'Abacunda (Excel)'}
+            >
+              {isEn ? '📊 Overall Excel' : '📊 Raporo Rusange (Excel)'}
+            </button>
+            <button
+              type="button"
+              className="mcc-btn mcc-btn-secondary"
+              onClick={download15DayPdf}
+              title={isEn ? 'Download 15-Day Summary Sheet (PDF)' : 'Incamake y\'Iminsi 15 (PDF)'}
+            >
+              {isEn ? '📄 Summary PDF' : '📄 Incamake (PDF)'}
             </button>
             <button
               type="button"
               className="mcc-btn mcc-btn-secondary"
               onClick={download15DayExcel}
+              title={isEn ? 'Download 15-Day Summary Sheet (Excel)' : 'Incamake y\'Iminsi 15 (Excel)'}
             >
-              {isEn ? '📊 15-Day Excel' : '📊 Raporo y\'Iminsi 15 (Excel)'}
+              {isEn ? '📊 Summary Excel' : '📊 Incamake (Excel)'}
             </button>
           </div>
         </div>
 
-        {/* Period Selector */}
+        {/* Period Selector & Search Filter Bar */}
         <div className="mcc-toolbar-row">
           <div className="mcc-period-group">
-            <label className="mcc-label">{isEn ? 'Period Selection:' : 'Guhitamo Igihe:'}</label>
+            <label className="mcc-label">{isEn ? 'Accounting Period:' : 'Igihe cy\'Ibaruramari:'}</label>
             <select
               className="mcc-select"
               value={periodType}
               onChange={(e) => setPeriodType(e.target.value as any)}
             >
-              <option value="first-half">{isEn ? 'Period 1: 1–15' : 'Igihe cya 1: 1–15'}</option>
-              <option value="second-half">{isEn ? 'Period 2: 16–Month End' : 'Igihe cya 2: 16–Impera z\'Ukwezi'}</option>
+              <option value="first-half">{isEn ? 'Period 1: Days 1–15' : 'Igihe cya 1: Iminsi 1–15'}</option>
+              <option value="second-half">{isEn ? 'Period 2: Days 16–Month End' : 'Igihe cya 2: Iminsi 16–Impera'}</option>
             </select>
             <select
               className="mcc-select"
@@ -150,7 +213,28 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
             </select>
           </div>
 
-          <div className="mcc-status-pill">
+          <div className="mcc-filter-group">
+            {/* Searchable Collector Filter */}
+            <input
+              type="text"
+              className="mcc-input"
+              placeholder={isEn ? 'Search collector by name/code...' : 'Shakisha umucunda...'}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ width: '220px' }}
+            />
+            <select
+              className="mcc-select"
+              value={selectedCollectorFilter}
+              onChange={(e) => setSelectedCollectorFilter(e.target.value)}
+            >
+              <option value="">{isEn ? `All Collectors (${rawCollectors.length})` : `Abacunda Bose (${rawCollectors.length})`}</option>
+              {rawCollectors.map((c: any) => (
+                <option key={c.collectorId} value={String(c.collectorId)}>
+                  {c.collectorName} ({c.collectorCode})
+                </option>
+              ))}
+            </select>
             <span className={`mcc-badge ${isApproved ? 'mcc-badge-success' : 'mcc-badge-neutral'}`}>
               {summary?.status || (isEn ? 'Draft' : 'Iteganywa')}
             </span>
@@ -158,7 +242,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
         </div>
       </div>
 
-      {/* 10-Step Reconciliation Highlights */}
+      {/* 5-Step Concise Report Summary Cards */}
       <div className="mcc-grid mcc-grid-5">
         <div className="mcc-card mcc-stat-card">
           <div className="mcc-stat-label">1. {isEn ? 'RECORDED MILK' : 'AMATA MEZA YOSE'}</div>
@@ -168,14 +252,14 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
         <div className="mcc-card mcc-stat-card">
           <div className="mcc-stat-label">2. {isEn ? 'GROSS MILK VALUE' : 'AGACIRO MBISI (RWF)'}</div>
           <div className="mcc-stat-value">{formatRwf(summary?.totalGross)}</div>
-          <div className="mcc-stat-meta">{isEn ? 'Based on actual rates' : 'Hagendewe ku biciro'}</div>
+          <div className="mcc-stat-meta">{isEn ? 'Actual period rates' : 'Hagendewe ku biciro'}</div>
         </div>
         <div className="mcc-card mcc-stat-card" style={{ borderLeft: '4px solid #1681ab' }}>
           <div className="mcc-stat-label" style={{ color: '#1681ab', fontWeight: 700 }}>3. EJOHEZA (50 RWF/L)</div>
           <div className="mcc-stat-value" style={{ color: '#105a78' }}>
             {formatRwf(summary?.totalEjoheza !== undefined ? summary.totalEjoheza : ((summary?.totalVolume || 0) * 50))}
           </div>
-          <div className="mcc-stat-meta">{isEn ? '50 RWF per liter' : '50 RWF kuri buri litiro'}</div>
+          <div className="mcc-stat-meta">{isEn ? '50 RWF per recorded liter' : '50 RWF kuri buri litiro'}</div>
         </div>
         <div className="mcc-card mcc-stat-card">
           <div className="mcc-stat-label">4. {isEn ? 'TOTAL DEDUCTIONS' : 'IBYAKUWEHO (RWF)'}</div>
@@ -189,31 +273,46 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
         </div>
       </div>
 
-      {/* Collector Reconciliation Table */}
+      {/* Collector Level Reconciliation with Expandable Farmer Details */}
       <div className="mcc-card">
-        <h2 className="mcc-card-title">{isEn ? 'Collector Level Reconciliation' : 'Imbonerahamwe y\'Ibaruramari ry\'Abacunda'}</h2>
-        <p className="mcc-card-subtitle">
-          {isEn
-            ? 'Detailed accounting breakdown for each registered collector in this 15-day period with explicit Ejoheza statutory deduction.'
-            : 'Imbonerahamwe igaragaza litiro zose, agaciro mbisi, Ejoheza (50 RWF/L), ibyakuweho n\'amafaranga asigara kuri buri mucunda.'}
-        </p>
+        <div className="mcc-card-header-row" style={{ marginBottom: '12px' }}>
+          <div>
+            <h2 className="mcc-card-title">{isEn ? 'Collector Level Reconciliation' : 'Imbonerahamwe y\'Ibaruramari ry\'Abacunda'}</h2>
+            <p className="mcc-card-subtitle">
+              {isEn
+                ? 'Accounting breakdown for each registered collector. Click "Show Farmers" to inspect assigned farmers without cluttering the screen.'
+                : 'Imbonerahamwe y\'abacunda. Kanda "Reba Aborozi" kugira ngo urebe aborozi bashamikiye kuri uwo mucunda gusa.'}
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              className="mcc-btn mcc-btn-sm mcc-btn-secondary"
+              onClick={() => setExpandedCollectorIds({})}
+            >
+              {isEn ? 'Collapse All' : 'Kina Byose'}
+            </button>
+          </div>
+        </div>
 
         {loading ? (
           <div className="mcc-loading">{isEn ? 'Calculating 15-day reconciliation...' : 'Turimo gukora ibaruramari...'}</div>
-        ) : collectors.length === 0 ? (
+        ) : filteredCollectors.length === 0 ? (
           <div className="mcc-empty-state">
-            <p>{isEn ? 'No milk records found for this period.' : 'Nta mata yanditswe muri iki gihe cy\'iminsi 15.'}</p>
+            <p>{isEn ? 'No collectors match the selected filter.' : 'Nta mucunda uhuye n\'ibyo mushakishije.'}</p>
           </div>
         ) : (
           <div className="mcc-table-wrapper">
             <table className="mcc-table">
               <thead>
                 <tr>
+                  <th style={{ width: '40px' }} />
                   <th>No</th>
                   <th>{isEn ? 'Collector' : 'Umucunda'}</th>
-                  <th>{isEn ? 'Days Active' : 'Iminsi Yazanye'}</th>
-                  <th>{isEn ? 'Morning (L)' : 'Igitondo (L)'}</th>
-                  <th>{isEn ? 'Evening (L)' : 'Umugoroba (L)'}</th>
+                  <th>{isEn ? 'Farmers' : 'Aborozi'}</th>
+                  <th>{isEn ? 'Days Active' : 'Iminsi'}</th>
+                  <th>{isEn ? 'Morning (L)' : 'Igitondo'}</th>
+                  <th>{isEn ? 'Evening (L)' : 'Umugoroba'}</th>
                   <th>{isEn ? 'Total Liters' : 'Litiro Zose'}</th>
                   <th>{isEn ? 'Rate' : 'Igiciro'}</th>
                   <th>{isEn ? 'Gross (RWF)' : 'Mbisi'}</th>
@@ -221,39 +320,196 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
                   <th>{isEn ? 'Other Ded.' : 'Ibindi'}</th>
                   <th>{isEn ? 'Total Ded.' : 'Ibyakuweho'}</th>
                   <th>{isEn ? 'Net Payable' : 'Ayishyurwa'}</th>
-                  <th>{isEn ? 'Status' : 'Imiterere'}</th>
+                  <th style={{ textAlign: 'center' }}>{isEn ? 'Export Actions' : 'Kurohamo Raporo'}</th>
                 </tr>
               </thead>
               <tbody>
-                {collectors.map((c: any, idx: number) => {
+                {filteredCollectors.map((c: any, idx: number) => {
                   const ejoheza = c.ejohezaAmount !== undefined ? c.ejohezaAmount : ((c.totalLiters || 0) * 50);
                   const otherDed = c.otherDeductionsAmount !== undefined ? c.otherDeductionsAmount : Math.max(0, Number(c.deductionsAmount || 0) - ejoheza);
+                  const isExpanded = Boolean(expandedCollectorIds[c.collectorId]);
+                  const assignedFarmers = allFarmers.filter((f: any) => Number(f.collectorId) === Number(c.collectorId));
+
                   return (
-                    <tr key={c.collectorId}>
-                      <td>{idx + 1}</td>
-                      <td className="mcc-td-bold">{c.collectorName} ({c.collectorCode})</td>
-                      <td>{c.deliveryDaysCount || 0}</td>
-                      <td>{formatLiters(c.morningLiters)}</td>
-                      <td>{formatLiters(c.eveningLiters)}</td>
-                      <td className="mcc-td-bold">{formatLiters(c.totalLiters)}</td>
-                      <td>{formatRwf((Number(c.pricePerLiter) || 400) + (Number(c.additionalRate) || 0))}</td>
-                      <td>{formatRwf(c.grossAmount)}</td>
-                      <td className="mcc-td-bold" style={{ backgroundColor: '#f0f9fd', color: '#105a78' }}>
-                        {formatRwf(ejoheza)}
-                      </td>
-                      <td>{formatRwf(otherDed)}</td>
-                      <td className="mcc-text-warning">{formatRwf(c.deductionsAmount)}</td>
-                      <td className="mcc-td-bold mcc-text-primary">{formatRwf(c.netAmount)}</td>
-                      <td>
-                        <span className="mcc-badge mcc-badge-neutral">{c.paymentStatus || 'Draft'}</span>
-                      </td>
-                    </tr>
+                    <React.Fragment key={c.collectorId}>
+                      <tr style={{ background: isExpanded ? '#f0f9fd' : undefined }}>
+                        <td style={{ textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            className="mcc-btn mcc-btn-sm mcc-btn-secondary"
+                            style={{ padding: '2px 6px', fontSize: '11px', minHeight: '26px' }}
+                            onClick={() => toggleExpand(c.collectorId)}
+                            title={isExpanded ? (isEn ? 'Collapse farmers' : 'Kina aborozi') : (isEn ? 'Expand farmers' : 'Fungura aborozi')}
+                          >
+                            {isExpanded ? '▼' : '►'}
+                          </button>
+                        </td>
+                        <td>{idx + 1}</td>
+                        <td className="mcc-td-bold">
+                          <div>{c.collectorName}</div>
+                          <span className="mcc-code-pill">{c.collectorCode}</span>
+                        </td>
+                        <td>
+                          <span className="mcc-badge mcc-badge-neutral">
+                            {assignedFarmers.length || c.assignedFarmersCount || 0} {isEn ? 'farmers' : 'aborozi'}
+                          </span>
+                        </td>
+                        <td>{c.deliveryDaysCount || 0}</td>
+                        <td>{formatLiters(c.morningLiters)}</td>
+                        <td>{formatLiters(c.eveningLiters)}</td>
+                        <td className="mcc-td-bold">{formatLiters(c.totalLiters)}</td>
+                        <td>{formatRwf((Number(c.pricePerLiter) || 400) + (Number(c.additionalRate) || 0))}</td>
+                        <td>{formatRwf(c.grossAmount)}</td>
+                        <td className="mcc-td-bold" style={{ backgroundColor: '#f0f9fd', color: '#105a78' }}>
+                          {formatRwf(ejoheza)}
+                        </td>
+                        <td>{formatRwf(otherDed)}</td>
+                        <td className="mcc-text-warning">{formatRwf(c.deductionsAmount)}</td>
+                        <td className="mcc-td-bold mcc-text-primary">{formatRwf(c.netAmount)}</td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'inline-flex', gap: '4px' }}>
+                            <button
+                              type="button"
+                              className="mcc-btn mcc-btn-sm mcc-btn-secondary"
+                              style={{ padding: '3px 8px', fontSize: '11px' }}
+                              onClick={() => downloadCollectorPdf(c.collectorId)}
+                              title={isEn ? `Download PDF for ${c.collectorName}` : `Kurohamo PDF ya ${c.collectorName}`}
+                            >
+                              📄 PDF
+                            </button>
+                            <button
+                              type="button"
+                              className="mcc-btn mcc-btn-sm mcc-btn-secondary"
+                              style={{ padding: '3px 8px', fontSize: '11px' }}
+                              onClick={() => downloadCollectorExcel(c.collectorId)}
+                              title={isEn ? `Download Excel for ${c.collectorName}` : `Kurohamo Excel ya ${c.collectorName}`}
+                            >
+                              📊 Excel
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+
+                      {/* Expandable Grouped Farmer Section */}
+                      {isExpanded && (
+                        <tr style={{ background: '#f8fafc' }}>
+                          <td colSpan={15} style={{ padding: '16px 20px', borderBottom: '2px solid #cbd5e1' }}>
+                            <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '14px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                <div>
+                                  <strong style={{ fontSize: '13px', color: '#105a78' }}>
+                                    {isEn
+                                      ? `Assigned Farmers under ${c.collectorName} (${assignedFarmers.length} registered)`
+                                      : `Aborozi bashamikiye kuri ${c.collectorName} (${assignedFarmers.length})`}
+                                  </strong>
+                                  <span style={{ fontSize: '12px', color: '#64748b', marginLeft: '10px' }}>
+                                    {isEn ? 'Individual farmer accounting figures' : 'Imibare y\'ibaruramari rya buri mworozi'}
+                                  </span>
+                                </div>
+                                <div style={{ display: 'flex', gap: '6px' }}>
+                                  <button
+                                    type="button"
+                                    className="mcc-btn mcc-btn-sm mcc-btn-primary"
+                                    onClick={() => downloadCollectorPdf(c.collectorId)}
+                                  >
+                                    📄 {isEn ? 'Collector & Farmers PDF' : 'Raporo Yuzuye (PDF)'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="mcc-btn mcc-btn-sm mcc-btn-secondary"
+                                    onClick={() => downloadCollectorExcel(c.collectorId)}
+                                  >
+                                    📊 {isEn ? 'Excel' : 'Excel'}
+                                  </button>
+                                </div>
+                              </div>
+
+                              {assignedFarmers.length === 0 ? (
+                                <p style={{ margin: '8px 0', fontSize: '12px', color: '#64748b', fontStyle: 'italic' }}>
+                                  {isEn
+                                    ? 'No farmers currently assigned to this collector in this period. Collector retains independent reporting.'
+                                    : 'Nta borozi bashamikiye kuri uyu mucunda muri iki gihe. Umucunda agumana ibaruramari rye.'}
+                                </p>
+                              ) : (
+                                <div className="mcc-table-wrapper" style={{ margin: 0 }}>
+                                  <table className="mcc-table mcc-table-dense">
+                                    <thead>
+                                      <tr style={{ background: '#f1f5f9' }}>
+                                        <th>#</th>
+                                        <th>{isEn ? 'Farmer Code' : 'Kode'}</th>
+                                        <th>{isEn ? 'Farmer Name' : 'Umworozi'}</th>
+                                        <th>{isEn ? 'Phone / Account' : 'Telefoni / Konti'}</th>
+                                        <th style={{ textAlign: 'right' }}>{isEn ? 'AM (L)' : 'Igitondo'}</th>
+                                        <th style={{ textAlign: 'right' }}>{isEn ? 'PM (L)' : 'Umugoroba'}</th>
+                                        <th style={{ textAlign: 'right' }}>{isEn ? 'Total (L)' : 'Yose (L)'}</th>
+                                        <th style={{ textAlign: 'right' }}>{isEn ? 'Price' : 'Igiciro'}</th>
+                                        <th style={{ textAlign: 'right' }}>{isEn ? 'Gross (RWF)' : 'Mbisi'}</th>
+                                        <th style={{ textAlign: 'right', background: '#eaf4f8', color: '#105a78', fontWeight: 700 }}>Ejoheza (50)</th>
+                                        <th style={{ textAlign: 'right' }}>{isEn ? 'Other Ded.' : 'Ibindi'}</th>
+                                        <th style={{ textAlign: 'right' }}>{isEn ? 'Net Payable' : 'Ayishyurwa'}</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {assignedFarmers.map((f: any, fIdx: number) => {
+                                        const fEjoheza = f.ejohezaAmount !== undefined ? f.ejohezaAmount : ((f.totalLiters || 0) * 50);
+                                        const fOther = f.otherDeductionsAmount !== undefined ? f.otherDeductionsAmount : Math.max(0, Number(f.deductionsAmount || 0) - fEjoheza);
+                                        return (
+                                          <tr key={f.farmerId || fIdx}>
+                                            <td>{fIdx + 1}</td>
+                                            <td><span className="mcc-code-pill">{f.farmerCode}</span></td>
+                                            <td className="mcc-td-bold">{f.farmerName}</td>
+                                            <td>
+                                              <small style={{ color: '#475569' }}>{f.phone || '—'} {f.bankName ? `· ${f.bankName}` : ''}</small>
+                                            </td>
+                                            <td style={{ textAlign: 'right' }}>{formatLiters(f.morningLiters)}</td>
+                                            <td style={{ textAlign: 'right' }}>{formatLiters(f.eveningLiters)}</td>
+                                            <td style={{ textAlign: 'right' }} className="mcc-td-bold">{formatLiters(f.totalLiters)}</td>
+                                            <td style={{ textAlign: 'right' }}>{formatRwf(f.pricePerLiter)}</td>
+                                            <td style={{ textAlign: 'right' }}>{formatRwf(f.grossAmount)}</td>
+                                            <td style={{ textAlign: 'right', background: '#f0f9fd', color: '#105a78', fontWeight: 700 }}>
+                                              {formatRwf(fEjoheza)}
+                                            </td>
+                                            <td style={{ textAlign: 'right' }}>{formatRwf(fOther)}</td>
+                                            <td style={{ textAlign: 'right' }} className="mcc-td-bold mcc-text-primary">{formatRwf(f.netAmount)}</td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                    <tfoot>
+                                      <tr style={{ background: '#f1f5f9', fontWeight: 700 }}>
+                                        <td colSpan={6}>{isEn ? `Subtotal for ${c.collectorName}'s Farmers` : `Igiteranyo cy'Aborozi ba ${c.collectorName}`}</td>
+                                        <td style={{ textAlign: 'right' }}>
+                                          {formatLiters(assignedFarmers.reduce((s: number, f: any) => s + Number(f.totalLiters || 0), 0))}
+                                        </td>
+                                        <td>—</td>
+                                        <td style={{ textAlign: 'right' }}>
+                                          {formatRwf(assignedFarmers.reduce((s: number, f: any) => s + Number(f.grossAmount || 0), 0))}
+                                        </td>
+                                        <td style={{ textAlign: 'right', background: '#105a78', color: '#ffffff' }}>
+                                          {formatRwf(assignedFarmers.reduce((s: number, f: any) => s + Number(f.ejohezaAmount !== undefined ? f.ejohezaAmount : (Number(f.totalLiters || 0) * 50)), 0))}
+                                        </td>
+                                        <td style={{ textAlign: 'right' }}>
+                                          {formatRwf(assignedFarmers.reduce((s: number, f: any) => s + Number(f.otherDeductionsAmount || 0), 0))}
+                                        </td>
+                                        <td style={{ textAlign: 'right' }}>
+                                          {formatRwf(assignedFarmers.reduce((s: number, f: any) => s + Number(f.netAmount || 0), 0))}
+                                        </td>
+                                      </tr>
+                                    </tfoot>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
               <tfoot>
                 <tr className="mcc-table-total-row">
-                  <td colSpan={5}>{isEn ? 'TOTALS' : 'IGITERANYO CYOSE'}</td>
+                  <td colSpan={7}>{isEn ? 'TOTALS (RECONCILED)' : 'IGITERANYO CYOSE (CYAGENZUWE)'}</td>
                   <td>{formatLiters(summary?.totalVolume)}</td>
                   <td>—</td>
                   <td>{formatRwf(summary?.totalGross)}</td>

@@ -29,6 +29,7 @@ export async function GET(request) {
         ownerUserId: user.id,
         year,
         month,
+        includeFarmers: true,
       });
       return NextResponse.json(consolidation);
     }
@@ -38,6 +39,7 @@ export async function GET(request) {
       periodType,
       year,
       month,
+      includeFarmers: true,
     });
     return NextResponse.json(summary);
   } catch (error) {
