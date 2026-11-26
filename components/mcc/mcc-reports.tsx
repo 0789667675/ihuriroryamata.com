@@ -194,7 +194,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
           </div>
 
           {/* Export Actions for Consolidated MCC */}
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div className="mcc-hero-actions">
             <button
               type="button"
               className="mcc-btn mcc-btn-primary"
@@ -347,7 +347,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
                 placeholder={isEn ? 'Search collector by name, code, phone...' : 'Shakisha umucunda mu mazina, kode, telefoni...'}
                 value={collectorSearch}
                 onChange={(e) => setCollectorSearch(e.target.value)}
-                style={{ width: '280px' }}
+                style={{ width: 'min(280px, 100%)', maxWidth: '100%' }}
               />
               <span style={{ fontSize: '12px', color: '#64748b' }}>
                 {isEn ? `Found ${filteredCollectors.length} collectors` : `Habonetse abacunda ${filteredCollectors.length}`}
@@ -398,7 +398,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
                 </div>
 
                 {/* Individual Export Actions */}
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div className="mcc-hero-actions">
                   <button
                     type="button"
                     className="mcc-btn mcc-btn-primary"
@@ -518,7 +518,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
 
                 {/* Pagination Controls */}
                 {assignedFarmers.length > 0 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span className="mcc-pagination-info" style={{ fontSize: '12px', color: '#64748b' }}>
                       {Math.min((farmerPage - 1) * farmerPageSize + 1, assignedFarmers.length)}–
                       {Math.min(farmerPage * farmerPageSize, assignedFarmers.length)} {isEn ? 'of' : 'kuri'} {assignedFarmers.length}
@@ -656,7 +656,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
             </div>
 
             {/* Pagination Controls */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', maxWidth: '100%' }}>
               <input
                 type="text"
                 className="mcc-input"
@@ -666,7 +666,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
                   setCollectorSearch(e.target.value);
                   setCollectorPage(1);
                 }}
-                style={{ width: '180px', padding: '3px 8px', fontSize: '12px' }}
+                style={{ width: 'min(180px, 100%)', padding: '3px 8px', fontSize: '12px' }}
               />
               <span className="mcc-pagination-info" style={{ fontSize: '12px', color: '#64748b' }}>
                 {Math.min((collectorPage - 1) * collectorPageSize + 1, filteredCollectors.length)}–

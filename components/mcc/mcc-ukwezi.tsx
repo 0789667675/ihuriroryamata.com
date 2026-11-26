@@ -221,7 +221,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
               placeholder={isEn ? 'Search collector by name/code...' : 'Shakisha umucunda...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              style={{ width: '220px' }}
+              style={{ width: 'min(220px, 100%)', maxWidth: '100%' }}
             />
             <select
               className="mcc-select"
@@ -395,7 +395,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
                         <tr style={{ background: '#f8fafc' }}>
                           <td colSpan={15} style={{ padding: '16px 20px', borderBottom: '2px solid #cbd5e1' }}>
                             <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '14px' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                                 <div>
                                   <strong style={{ fontSize: '13px', color: '#105a78' }}>
                                     {isEn
@@ -406,7 +406,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
                                     {isEn ? 'Individual farmer accounting figures' : 'Imibare y\'ibaruramari rya buri mworozi'}
                                   </span>
                                 </div>
-                                <div style={{ display: 'flex', gap: '6px' }}>
+                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                                   <button
                                     type="button"
                                     className="mcc-btn mcc-btn-sm mcc-btn-primary"

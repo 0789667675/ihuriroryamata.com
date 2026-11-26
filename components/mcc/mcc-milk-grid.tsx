@@ -452,7 +452,7 @@ export default function MCCMilkGrid({
           )}
         </div>
 
-        <div className="mcc-filter-group" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div className="mcc-filter-group" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', cursor: 'pointer' }}>
             <input
               type="checkbox"

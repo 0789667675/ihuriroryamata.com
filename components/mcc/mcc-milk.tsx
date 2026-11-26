@@ -272,8 +272,8 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                 : 'Injiza amata y\'igitondo n\'ay\'umugoroba, kubira ku giciro cyemejwe, ugenzure agaciro mbisi n\'agasigara.'}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ display: 'flex', background: 'var(--mcc-bg-surface-subtle, #f1f5f9)', padding: '3px', borderRadius: '8px', border: '1px solid var(--mcc-border, #e2e8f0)' }}>
+          <div className="mcc-hero-actions">
+            <div className="mcc-mode-toggle">
               <button
                 type="button"
                 className={`mcc-btn mcc-btn-xs ${viewMode === 'grid' ? 'mcc-btn-primary' : 'mcc-btn-secondary'}`}

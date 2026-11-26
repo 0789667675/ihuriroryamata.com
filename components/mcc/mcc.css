@@ -9,6 +9,7 @@
   gap: 1.25rem;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
   padding-bottom: 3rem;
   box-sizing: border-box;
 }
@@ -20,6 +21,8 @@
   padding: 1.25rem 1.5rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mcc-hero-card {
@@ -364,6 +367,24 @@
   gap: 1rem;
 }
 
+.mcc-card-header-row > *,
+.mcc-hero-header > *,
+.mcc-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mcc-mode-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 100%;
+  background: var(--mcc-bg-surface-subtle, #f1f5f9);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--mcc-border, #e2e8f0);
+}
+
 .mcc-card-title {
   margin: 0.25rem 0 0.25rem 0;
   font-size: 1.25rem;
@@ -523,6 +544,7 @@
 .mcc-btn-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
@@ -876,14 +898,38 @@
     gap: 0.75rem;
   }
 
+  .mcc-hero-header > *,
+  .mcc-card-header-row > * {
+    width: 100%;
+    min-width: 0;
+  }
+
   .mcc-hero-actions {
     width: 100%;
     display: flex;
     flex-direction: column;
+    gap: 0.5rem;
   }
 
   .mcc-hero-actions .mcc-btn {
     width: 100%;
+    white-space: normal;
+    text-align: center;
+    min-height: 42px;
+  }
+
+  .mcc-mode-toggle {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mcc-mode-toggle .mcc-btn {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+    min-height: 40px;
+    padding: 0.4rem 0.5rem;
   }
 
   .mcc-period-toolbar,
@@ -904,7 +950,8 @@
 
   .mcc-search-box {
     width: 100%;
-    min-width: 100%;
+    min-width: 0;
+    max-width: 100% !important;
   }
 
   .mcc-filter-group {
@@ -913,6 +960,35 @@
 
   .mcc-filter-group .mcc-select {
     flex: 1;
+    min-width: 0;
+  }
+
+  .mcc-spreadsheet-toolbar {
+    padding: 12px;
+  }
+
+  .mcc-spreadsheet-controls,
+  .mcc-spreadsheet-controls > div {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .mcc-spreadsheet-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .mcc-spreadsheet-actions .mcc-btn {
+    width: 100%;
+    min-height: 44px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .mcc-feedback-banner {
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
   .mcc-table th,
@@ -1232,12 +1308,22 @@
 .mcc-tabs-nav {
   display: flex;
   gap: 0.5rem;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   border-bottom: 2px solid #e2e8f0;
   margin-bottom: 1.25rem;
   padding-bottom: 0;
 }
 
+.mcc-tabs-nav::-webkit-scrollbar {
+  display: none;
+}
+
 .mcc-tab-pill {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 0.625rem 1.25rem;
   font-size: 0.875rem;
   font-weight: 600;

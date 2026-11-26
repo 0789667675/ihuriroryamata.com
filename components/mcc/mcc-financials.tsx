@@ -169,13 +169,15 @@ export default function MCCFinancials({ settings, onNavigateTab, lang }: MCCFina
                 : 'Cunga inguzanyo z\'ibiryo by\'amatungo, imiti y\'amatungo (veti), advance, n\'imigabane ya koperative.'}
             </p>
           </div>
-          <button
-            type="button"
-            className="mcc-btn mcc-btn-primary"
-            onClick={openCreateModal}
-          >
-            {isEn ? '+ Add Financial Adjustment' : '+ Ongeraho Ibaruramari'}
-          </button>
+          <div className="mcc-hero-actions">
+            <button
+              type="button"
+              className="mcc-btn mcc-btn-primary"
+              onClick={openCreateModal}
+            >
+              {isEn ? '+ Add Financial Adjustment' : '+ Ongeraho Ibaruramari'}
+            </button>
+          </div>
         </div>
 
         <div className="mcc-alert-info" style={{ marginTop: '0.75rem', marginBottom: '0.5rem' }}>
