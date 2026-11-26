@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Search, X } from 'lucide-react';
 import { MCCFarmer, MCCCollector, MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
 
 interface MCCFarmerCardsProps {
@@ -129,6 +130,7 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
         {/* Toolbar */}
         <div className="mcc-toolbar-row">
           <div className="mcc-search-box">
+            <Search size={16} className="mcc-search-icon" aria-hidden="true" />
             <input
               type="text"
               className="mcc-input"
@@ -136,6 +138,16 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {search ? (
+              <button
+                type="button"
+                className="mcc-search-clear"
+                onClick={() => setSearch('')}
+                aria-label={isEn ? 'Clear search' : 'Siba ishakisha'}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
 
           <div className="mcc-filter-group">

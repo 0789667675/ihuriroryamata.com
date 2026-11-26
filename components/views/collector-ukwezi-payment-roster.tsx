@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Search, X } from 'lucide-react';
 import { filterUkweziPaymentRows, paginateUkweziPaymentRows } from '@/lib/utils/ukwezi-payment-search.js';
 import { formatMilkVolume } from '@/lib/utils/milk-volume-format.js';
 
@@ -233,17 +234,33 @@ export function CollectorUkweziPaymentRoster({
       {centerName ? <p className="ukwezi-payment-center">{t('ukweziCenter')}: {centerName}</p> : null}
       <p className="ukwezi-payment-instruction-note">{t('ukweziPaymentInstructionNote').replace('{amount}', `${formatMoney(confirmedPayments, language)} RWF`)}</p>
       <label className="ukwezi-payment-search">
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(event) => {
-            setSearchQuery(event.target.value);
-            setAccountPage(1);
-            setOwnerPage(1);
-          }}
-          placeholder={t('ukweziSearchPlaceholder')}
-          aria-label={t('ukweziSearchPlaceholder')}
-        />
+        <span className="settlement-search-control">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setAccountPage(1);
+              setOwnerPage(1);
+            }}
+            placeholder={t('ukweziSearchPlaceholder')}
+            aria-label={t('ukweziSearchPlaceholder')}
+          />
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => {
+              setSearchQuery('');
+              setAccountPage(1);
+              setOwnerPage(1);
+            }}
+            aria-label={t('milkClearSearch')}
+            disabled={!searchQuery}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </span>
       </label>
       <p className="ukwezi-payment-search-count" aria-live="polite">
         {t('ukweziSearchResults').replace('{matching}', String(matchingFarmerCount)).replace('{total}', String(totalFarmerCount))}

@@ -815,6 +815,8 @@ button:active, .btn-primary:active, .filter-chip:active {
 .ukwezi-payment-search { display: block; width: min(100%, 520px); }
 .ukwezi-payment-search input { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); }
 .ukwezi-payment-search input:focus { border-color: var(--blue); outline: 0; box-shadow: 0 0 0 3px var(--blue-focus); }
+.ukwezi-payment-search .settlement-search-control input { border: 0; padding: 0; min-height: 40px; }
+.ukwezi-payment-search .settlement-search-control input:focus { border: 0; box-shadow: none; }
 .ukwezi-payment-search-count { margin: -12px 0 0; color: var(--muted); font-size: var(--text-xs); }
 .ukwezi-debt-recovery { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--blue-line); border-radius: var(--radius-md); background: var(--blue-pale); }
 .ukwezi-debt-recovery h3, .ukwezi-debt-group h4 { margin: 0; color: var(--blue-pressed); }
@@ -1225,6 +1227,9 @@ tbody tr:hover td { background: var(--blue-pale); }
 .ifishi-combobox { position: relative; display: flex; align-items: center; }
 .ifishi-combobox > svg { position: absolute; left: 11px; color: var(--muted); pointer-events: none; }
 .ifishi-combobox input { width: 100%; min-height: 44px; padding: 0 11px 0 35px; border: 1px solid var(--field-line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; font-weight: 500; }
+.ifishi-combobox input.has-clear { padding-right: 40px; }
+.ifishi-combobox .ifishi-search-clear { position: absolute; right: 5px; width: 34px; height: 34px; border: 0; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: var(--radius-sm); }
+.ifishi-combobox .ifishi-search-clear:hover { color: var(--ink); background: var(--surface-muted); }
 .ifishi-combobox input:focus { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-focus); }
 .ifishi-search-results { display: grid; gap: 4px; max-height: 230px; overflow-y: auto; overscroll-behavior: contain; padding: 5px; border: 1px solid var(--field-line); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-panel); }
 .ifishi-search-result { display: grid; gap: 2px; width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }

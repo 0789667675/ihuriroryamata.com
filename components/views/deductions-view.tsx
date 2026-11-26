@@ -485,7 +485,32 @@ export function DeductionView({
             <button type="button" role="radio" aria-checked={halfMonth === 'first-half'} className={`timeline-scrubber-pill${halfMonth === 'first-half' ? ' is-active' : ''}`} onClick={() => changePeriod(periodMonth, 'first-half')}>1–15</button>
             <button type="button" role="radio" aria-checked={halfMonth === 'second-half'} className={`timeline-scrubber-pill${halfMonth === 'second-half' ? ' is-active' : ''}`} onClick={() => changePeriod(periodMonth, 'second-half')}>16–{fullMonthRange.endDate.slice(-2)}</button>
           </div>
-          <label className="deduction-ledger-search"><span>{t('deductionsSearch')}</span><span className="settlement-search-control"><Search size={16} aria-hidden="true" /><input type="search" value={ledgerSearch} onChange={(event) => { setSelectedFarmerIds([]); onLedgerSearchChange(event.target.value); }} /></span></label>
+          <label className="deduction-ledger-search">
+            <span>{t('deductionsSearch')}</span>
+            <span className="settlement-search-control">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                value={ledgerSearch}
+                onChange={(event) => {
+                  setSelectedFarmerIds([]);
+                  onLedgerSearchChange(event.target.value);
+                }}
+              />
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => {
+                  setSelectedFarmerIds([]);
+                  onLedgerSearchChange('');
+                }}
+                aria-label={t('milkClearSearch')}
+                disabled={!ledgerSearch}
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </span>
+          </label>
         </div>
 
         {deductionSummary.length ? <div className="deduction-summary-grid" aria-label={t('deductionPeriod')}>

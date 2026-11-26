@@ -110,27 +110,23 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
           {/* Cow illustration on Mobile (Hidden on mobile via CSS so buttons connect directly to metrics) */}
 
 
-          {/* Compact Proof Metrics Strip */}
+          {/* Real System Architecture & Capabilities Strip */}
           <div className="welcome-hero-metrics metrics-strip welcome-metrics">
             <div className="welcome-metric-item">
-              <span className="welcome-metric-number">
-                <AnimatedCounter value={1200} />+
-              </span>
-              <span className="welcome-metric-label">{language === 'en' ? 'Active Farmers' : 'Aborozi Banditswe'}</span>
+              <span className="welcome-metric-number">50 RWF</span>
+              <span className="welcome-metric-label">{language === 'en' ? 'Ejoheza per Liter' : "Ejoheza kuri Litiro"}</span>
             </div>
             <div className="welcome-metric-item">
-              <span className="welcome-metric-number">
-                <AnimatedCounter value={850000} formatter={(n) => n.toLocaleString()} />+
-              </span>
-              <span className="welcome-metric-label">{language === 'en' ? 'Liters Handled' : "Litiro z'Amata"}</span>
+              <span className="welcome-metric-number">AM & PM</span>
+              <span className="welcome-metric-label">{language === 'en' ? 'Dual Milk Sessions' : "Igitondo n'Umugoroba"}</span>
+            </div>
+            <div className="welcome-metric-item">
+              <span className="welcome-metric-number">XLSX · PDF</span>
+              <span className="welcome-metric-label">{language === 'en' ? 'Bulk Import & Export' : "Kwinjiza no Gusohora"}</span>
             </div>
             <div className="welcome-metric-item">
               <span className="welcome-metric-number">100%</span>
-              <span className="welcome-metric-label">{language === 'en' ? 'Audit Accuracy' : "Igenzura ry'Imibare"}</span>
-            </div>
-            <div className="welcome-metric-item">
-              <span className="welcome-metric-number">99.9%</span>
-              <span className="welcome-metric-label">{language === 'en' ? 'System Reliability' : 'Ubwizerwe bwa Sisitemu'}</span>
+              <span className="welcome-metric-label">{language === 'en' ? 'Tenant Isolation' : "Umutekano w'Amakuru"}</span>
             </div>
           </div>
         </motion.div>
@@ -174,13 +170,13 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
             transition={{ duration: reduceMotion ? 0 : 0.32 }}
           >
             <div className="welcome-feature-icon-box">
-              <Users size={20} aria-hidden="true" />
+              <Milk size={20} aria-hidden="true" />
             </div>
-            <h3>{language === 'en' ? 'Farmers & Collection Centers' : "Aborozi n'ibigo by'ikusanyirizo"}</h3>
+            <h3>{language === 'en' ? 'Rapid Milk Recording' : "Ikusanya ry'Amata Ryihuta"}</h3>
             <p>
               {language === 'en'
-                ? "Manage verified farmer profiles, operational collection sites, and linked collection centers with ease."
-                : "Genzura amakuru y'aborozi, aho bakorera n'ibigo by'ikusanyirizo bahuzwa na byo mu buryo bwizewe."}
+                ? "Record morning and evening intake in seconds using high-speed spreadsheet grids or digital notebook matrix with audit history."
+                : "Andika amata ya mu gitondo n'ay'umugoroba mu masegonda ukoresheje ibonobono ryihuta cyangwa ikaye y'ikoranabuhanga ibika ubugenzuzi."}
             </p>
           </motion.article>
 
@@ -192,13 +188,13 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
             transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : 0.05 }}
           >
             <div className="welcome-feature-icon-box">
-              <Milk size={20} aria-hidden="true" />
+              <Users size={20} aria-hidden="true" />
             </div>
-            <h3>{language === 'en' ? 'Daily Milk Collection' : "Ikusanya ry'amata"}</h3>
+            <h3>{language === 'en' ? 'Bulk Farmer & Collector Import' : "Kwinjiza Dosiye za Excel, CSV na PDF"}</h3>
             <p>
               {language === 'en'
-                ? "Record morning and evening milk intake instantly via OCR notebook scanning or smart fast entry."
-                : "Andika ikusanya ry'amata ryo mu gitondo na nimugoroba, ukoresheje ikoranabuhanga rya OCR cyangwa intoki."}
+                ? "Import hundreds of farmers or collectors from Excel, CSV, or PDF files with automatic column detection and interactive preview."
+                : "Injiza amagana y'aborozi n'abacunda icyarimwe uhereye kuri Excel, CSV cyangwa PDF hamwe n'igenzura ry'amakosa mbere yo kubika."}
             </p>
           </motion.article>
 
@@ -212,11 +208,11 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
             <div className="welcome-feature-icon-box">
               <FileBarChart2 size={20} aria-hidden="true" />
             </div>
-            <h3>{language === 'en' ? 'Reports & Accounting' : "Raporo n'ibaruramari"}</h3>
+            <h3>{language === 'en' ? 'Accounting, Ejoheza & Reports' : "Ibaruramari, Ejoheza na Raporo"}</h3>
             <p>
               {language === 'en'
-                ? "Review balanced monthly reports, transport deductions, net farmer balances, and bank-ready exports."
-                : "Reba raporo, ibaruramari ry'ukwezi rihuye, ubwikorezi, ibyakuweho, n'ubwishyu bwa banki mu buryo bworoshye."}
+                ? "Statutory 50 RWF/L Ejoheza compliance, transparent deductions, and one-click printable A4 PDF and Excel payroll exports."
+                : "Umusanzu wa Ejoheza wa 50 RWF/L, gukuramo ibyakuweho mu mucyo, na raporo za A4 PDF n'inzandiko za banki muri Excel."}
             </p>
           </motion.article>
         </div>
@@ -266,7 +262,7 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
           viewport={{ once: true, amount: 0.6 }}
           transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.2, 0, 0, 1] }}
         >
-          {language === 'en' ? 'How the System Empowers Users' : "Icyo sisitemu ifasha abakoresha bayo"}
+          {language === 'en' ? 'Two Account Types Built for Your Operations' : "Konti Ebyiri Ziteguwe Ukurikije Icyo Ukora"}
         </motion.h2>
         <div className="welcome-role-grid">
           <motion.article
@@ -277,12 +273,16 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
             transition={{ duration: reduceMotion ? 0 : 0.32 }}
           >
             <div className="welcome-role-header">
-              <span className="welcome-role-badge">{language === 'en' ? 'For Collectors' : 'Ku Bacunda'}</span>
+              <span className="welcome-role-badge">{language === 'en' ? 'Independent Collector' : 'Umucunda Wigenga'}</span>
               <h3>{t('welcomeRoleCollectorTitle')}</h3>
             </div>
-            <p>{t('welcomeRoleCollectorBody')}</p>
+            <p>
+              {language === 'en'
+                ? "Manage your direct farmers, track morning and evening milk entries via digital notebook, record deductions, and generate balanced monthly Ukwezi settlements."
+                : "Cunga aborozi bawe b'imbonankubone, andika amata y'igitondo n'umugoroba mu ikaye y'ikoranabuhanga, kanda ibyakuweho, unagenzure ibaruramari rya Ukwezi."}
+            </p>
             <Link className="welcome-role-action button button-secondary" href="/register?type=COLLECTOR">
-              <span>{language === 'en' ? 'Open Account' : 'Fungura konti'}</span>
+              <span>{language === 'en' ? 'Open Collector Account' : 'Fungura Konti y\'Umucunda'}</span>
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </motion.article>
@@ -295,12 +295,18 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
             transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : 0.06 }}
           >
             <div className="welcome-role-header">
-              <span className="welcome-role-badge">{language === 'en' ? 'For Collection Centers' : "Ku Bigo by’Ikusanyirizo"}</span>
+              <span className="welcome-role-badge" style={{ background: 'rgba(22, 129, 171, 0.1)', color: '#1681ab' }}>
+                {language === 'en' ? 'Collection Center / MCC · 15 Days Free' : "Ikigo cy'Ikusanyirizo · Iminsi 15 y'Ubuntu"}
+              </span>
               <h3>{t('welcomeRoleCenterTitle')}</h3>
             </div>
-            <p>{t('welcomeRoleCenterBody')}</p>
+            <p>
+              {language === 'en'
+                ? "Coordinate multiple collectors and their farmers with bulk file imports (Excel, CSV, PDF), rapid spreadsheet intake for 50–200+ farmers, 50 RWF/L Ejoheza compliance, and official A4 PDF & Excel registers."
+                : "Huza abacunda benshi n'aborozi babashamikiyeho ukoresheje kwinjiza dosiye za Excel, CSV, PDF, ibonobono ryihuta rya buri munsi, Ejoheza ya 50 RWF/L, na raporo za A4 PDF na Excel."}
+            </p>
             <Link className="welcome-role-action button button-primary" href="/register?type=COLLECTION_CENTER">
-              <span>{language === 'en' ? 'Open Center' : 'Fungura ikigo'}</span>
+              <span>{language === 'en' ? 'Open Center Account' : 'Fungura Konti y\'Ikigo'}</span>
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </motion.article>

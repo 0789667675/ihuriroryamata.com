@@ -5,6 +5,7 @@ const fs = require('node:fs');
 
 const mccService = require('../lib/services/mcc-service');
 const mccPdfService = require('../lib/services/mcc-pdf-service');
+const mccImportService = require('../lib/services/mcc-import-service');
 const { requireAccountType } = require('../lib/security/account-access.js');
 
 test('MCC Authorization: Collectors are strictly forbidden from MCC endpoints', () => {
@@ -897,4 +898,329 @@ test('MCC Account Privacy & Generic Product Language: Strict exclusion of compan
   assert.ok(settingsContent.includes('Collector and Farmer Accounting'), 'Settings must use neutral Collector and Farmer Accounting title');
   assert.ok(settingsContent.includes('Record and manage collectors without registering individual farmers.'), 'Settings must use approved generic description for collector-only');
   assert.ok(settingsContent.includes('Manage collectors and their associated farmers, with farmer records grouped under their respective collectors.'), 'Settings must use approved generic description for collector and farmer accounting');
+});
+
+test('MCC Bulk Import: CSV auto-mapping and column normalization', async () => {
+  const csvData = [
+    'Amazina,Kode,Telefoni,Indangamuntu,Banki,Konti,Umucunda',
+    'Kamanzi Eric,FAR-101,0788123456,1199080012345678,BK,1000123456,COL-001',
+    'Mukamana Marie,FAR-102,0722123456,,BPR,2000123456,COL-002',
+  ].join('\n');
+
+  const parsed = await mccImportService.parseFile({
+    buffer: Buffer.from(csvData, 'utf-8'),
+    filename: 'farmers.csv',
+  });
+
+  assert.equal(parsed.detectedType, 'csv');
+  assert.equal(parsed.totalRows, 2);
+  assert.equal(parsed.rows[0].name, 'Kamanzi Eric');
+  assert.equal(parsed.rows[0].code, 'FAR-101');
+  assert.equal(parsed.rows[0].phone, '0788123456');
+  assert.equal(parsed.rows[0].nationalId, '1199080012345678');
+  assert.equal(parsed.rows[0].bankName, 'BK');
+  assert.equal(parsed.rows[0].accountNumber, '1000123456');
+  assert.equal(parsed.rows[0].collector, 'COL-001');
+
+  assert.equal(parsed.rows[1].name, 'Mukamana Marie');
+  assert.equal(parsed.rows[1].code, 'FAR-102');
+  assert.equal(parsed.rows[1].phone, '0722123456');
+  assert.equal(parsed.rows[1].collector, 'COL-002');
+});
+
+test('MCC Bulk Import: Excel (.xlsx) parsing and header mapping', async () => {
+  const XLSX = require('xlsx');
+  const wsData = [
+    ['Farmer Name', 'Farmer Code', 'Phone Number', 'Collector'],
+    ['Bizimana Jean', 'FAR-201', '0788999888', 'COL-001'],
+    ['Uwera Claudine', 'FAR-202', '0733444555', 'COL-001'],
+  ];
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  XLSX.utils.book_append_sheet(wb, ws, 'Farmers');
+  const excelBuffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+  const parsedExcel = await mccImportService.parseFile({
+    buffer: excelBuffer,
+    filename: 'farmers.xlsx',
+  });
+
+  assert.equal(parsedExcel.detectedType, 'excel');
+  assert.equal(parsedExcel.totalRows, 2);
+  assert.equal(parsedExcel.rows[0].name, 'Bizimana Jean');
+  assert.equal(parsedExcel.rows[0].code, 'FAR-201');
+  assert.equal(parsedExcel.rows[1].name, 'Uwera Claudine');
+  assert.equal(parsedExcel.rows[1].code, 'FAR-202');
+});
+
+test('MCC Bulk Import: PDF parsing and scanned fallback error', async () => {
+  const PDFDocument = require('pdfkit');
+
+  // 1. Text-based PDF
+  const textPdfBuf = await new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ margin: 30 });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    doc.fontSize(10);
+    doc.text('Name       Code     Phone        Collector');
+    doc.text('Gasana Paul FAR-301 0788111222 COL-001');
+    doc.text('Mukeshimana FAR-302 0788333444 COL-001');
+    doc.end();
+  });
+
+  const parsedPdf = await mccImportService.parseFile({
+    buffer: textPdfBuf,
+    filename: 'farmers_table.pdf',
+  });
+  assert.equal(parsedPdf.detectedType, 'pdf');
+  assert.ok(parsedPdf.totalRows >= 1);
+
+  // 2. Empty / Scanned-like PDF without selectable text
+  const emptyPdfBuf = await new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ margin: 30 });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    // No text emitted, only an empty page
+    doc.end();
+  });
+
+  await assert.rejects(
+    () => mccImportService.parseFile({ buffer: emptyPdfBuf, filename: 'scanned_doc.pdf' }),
+    (err) => err.message.toLowerCase().includes('text') || err.message.toLowerCase().includes('pdf') || err.message.toLowerCase().includes('scanned')
+  );
+});
+
+test('MCC Bulk Validation: Farmers duplicate checks, code collisions, phone formatting, collector resolution', () => {
+  const sampleCollectors = [
+    { id: 1, name: 'Jean Paul', collectorCode: 'COL-001' },
+    { id: 2, name: 'Marie Claire', collectorCode: 'COL-002' },
+  ];
+  const existingFarmers = [
+    { id: 10, mccCollectorId: 1, name: 'Kamanzi Eric', farmerCode: 'FAR-001' },
+  ];
+
+  const candidateFarmers = [
+    // 1. Valid farmer resolving collector by code
+    { name: 'Ndayisaba John', code: 'FAR-101', phone: '0788111222', collector: 'COL-001' },
+    // 2. Valid farmer resolving collector by default
+    { name: 'Mugisha Patrick', code: 'FAR-102', phone: '0788333444' },
+    // 3. Code collision with existing DB farmer
+    { name: 'Habimana Bosco', code: 'FAR-001', collector: 'COL-002' },
+    // 4. Batch duplicate code (repeating FAR-101)
+    { name: 'Nyirahabimana', code: 'FAR-101', collector: 'COL-001' },
+    // 5. Existing farmer name under same collector (warning)
+    { name: 'Kamanzi Eric', code: 'FAR-105', collector: 'COL-001' },
+    // 6. Missing name (error)
+    { name: '', code: 'FAR-106', collector: 'COL-001' },
+    // 7. Missing collector and no default (error)
+    { name: 'Uwimana Alice', code: 'FAR-107' },
+  ];
+
+  // Run validation with defaultCollectorId = 2
+  const resultWithDefault = mccImportService.validateFarmers({
+    farmers: candidateFarmers,
+    collectors: sampleCollectors,
+    existingFarmers,
+    defaultCollectorId: 2,
+  });
+
+  assert.equal(resultWithDefault.total, candidateFarmers.length);
+
+  // Row 1: valid, assigned to collector 1
+  assert.equal(resultWithDefault.rows[0].isValid, true);
+  assert.equal(resultWithDefault.rows[0].mccCollectorId, 1);
+
+  // Row 2: valid, assigned to default collector 2
+  assert.equal(resultWithDefault.rows[1].isValid, true);
+  assert.equal(resultWithDefault.rows[1].mccCollectorId, 2);
+
+  // Row 3: code collision with existing DB farmer
+  assert.equal(resultWithDefault.rows[2].isValid, false);
+  assert.ok(resultWithDefault.rows[2].errors.some((e) => e.includes('FAR-001')));
+
+  // Row 4: batch code collision with Row 1
+  assert.equal(resultWithDefault.rows[3].isValid, false);
+  assert.ok(resultWithDefault.rows[3].errors.some((e) => e.includes('FAR-101')));
+
+  // Row 5: name duplicate under same collector (marked as warning / isDuplicate)
+  assert.equal(resultWithDefault.rows[4].isDuplicate, true);
+
+  // Row 6: missing name
+  assert.equal(resultWithDefault.rows[5].isValid, false);
+  assert.ok(resultWithDefault.rows[5].errors.some((e) => e.toLowerCase().includes('name') || e.includes('Izina')));
+
+  // Now run validation WITHOUT defaultCollectorId to verify missing collector error
+  const resultNoDefault = mccImportService.validateFarmers({
+    farmers: candidateFarmers,
+    collectors: sampleCollectors,
+    existingFarmers,
+    defaultCollectorId: null,
+  });
+
+  // Row 7 has no collector and no default -> must fail
+  assert.equal(resultNoDefault.rows[6].isValid, false);
+  assert.ok(resultNoDefault.rows[6].errors.some((e) => e.includes('collector') || e.includes('umucunda')));
+});
+
+test('MCC Bulk Validation: Collectors duplicate checks and code collisions', () => {
+  const existingCollectors = [
+    { id: 1, name: 'Jean Paul', collectorCode: 'COL-001' },
+  ];
+
+  const candidateCollectors = [
+    // 1. Valid collector
+    { name: 'Kagabo Charles', code: 'COL-002', phone: '0788222333' },
+    // 2. Code collision with existing collector
+    { name: 'Gatete David', code: 'COL-001', phone: '0788444555' },
+    // 3. Batch duplicate code
+    { name: 'Murenzi Emmanuel', code: 'COL-002', phone: '0788666777' },
+    // 4. Missing name
+    { name: '', code: 'COL-003' },
+    // 5. Missing code -> auto-generated
+    { name: 'Tuyisenge Grace', phone: '0788777888' },
+  ];
+
+  const result = mccImportService.validateCollectors({
+    collectors: candidateCollectors,
+    existingCollectors,
+  });
+
+  assert.equal(result.total, candidateCollectors.length);
+
+  // Row 1: valid
+  assert.equal(result.rows[0].isValid, true);
+  assert.equal(result.rows[0].collectorCode, 'COL-002');
+
+  // Row 2: code collision with existing DB collector
+  assert.equal(result.rows[1].isValid, false);
+  assert.ok(result.rows[1].errors.some((e) => e.includes('COL-001')));
+
+  // Row 3: batch duplicate code
+  assert.equal(result.rows[2].isValid, false);
+  assert.ok(result.rows[2].errors.some((e) => e.includes('COL-002')));
+
+  // Row 4: missing name
+  assert.equal(result.rows[3].isValid, false);
+
+  // Row 5: missing code was auto-generated
+  assert.equal(result.rows[4].isValid, true);
+  assert.ok(result.rows[4].collectorCode.startsWith('COL-'));
+});
+
+test('MCC Service: batchRecordDailyMilk handles rapid spreadsheet updates, audit logging, and duplicate prevention', async () => {
+  const mockDbRecords = [
+    {
+      id: 501,
+      ownerUserId: 10,
+      mccCollectorId: 1,
+      mccFarmerId: 101,
+      recordDate: '2026-11-25',
+      morningLiters: 15.0,
+      eveningLiters: 10.0,
+      totalLiters: 25.0,
+      pricePerLiter: 400,
+      additionalRate: 0,
+      status: 'valid',
+      notes: null,
+    },
+  ];
+
+  const auditLogs = [];
+
+  const mockRepo = {
+    query: async (sql, params) => {
+      // Handle existing records query
+      if (sql.includes('SELECT m.id') && sql.includes('FROM public.mcc_daily_milk_records m')) {
+        const rows = mockDbRecords.filter(
+          (r) => r.ownerUserId === params[0] && r.mccCollectorId === params[1] && r.recordDate === params[2]
+        );
+        return { rows };
+      }
+      return { rows: [] };
+    },
+    async updateDailyMilk(ownerUserId, id, data) {
+      const rec = mockDbRecords.find((r) => r.id === id);
+      rec.morningLiters = data.morningLiters;
+      rec.eveningLiters = data.eveningLiters;
+      rec.totalLiters = Number((data.morningLiters + data.eveningLiters).toFixed(2));
+      rec.pricePerLiter = data.pricePerLiter;
+      rec.additionalRate = data.additionalRate;
+      rec.notes = data.notes;
+      return { ...rec };
+    },
+    async recordDailyMilk(ownerUserId, data) {
+      const newRec = {
+        id: mockDbRecords.length + 501,
+        ownerUserId,
+        mccCollectorId: data.mccCollectorId,
+        mccFarmerId: data.mccFarmerId,
+        recordDate: data.recordDate,
+        morningLiters: data.morningLiters,
+        eveningLiters: data.eveningLiters,
+        totalLiters: Number((data.morningLiters + data.eveningLiters).toFixed(2)),
+        pricePerLiter: data.pricePerLiter,
+        additionalRate: data.additionalRate,
+        status: 'valid',
+        notes: data.notes,
+      };
+      mockDbRecords.push(newRec);
+      return newRec;
+    },
+    async recordAudit(ownerUserId, actorId, data) {
+      auditLogs.push({ ownerUserId, actorId, ...data });
+    },
+  };
+
+  // Run batch recording
+  const mccRepo = require('../lib/repositories/mccRepository.js');
+  // Bind repository methods
+  const boundBatch = mccRepo.batchRecordDailyMilk.bind(mockRepo);
+
+  const batchResult = await boundBatch(10, 10, {
+    recordDate: '2026-11-25',
+    collectorId: 1,
+    records: [
+      // 1. Correction to existing record 501: morning changed 15.0 -> 20.0
+      {
+        mccFarmerId: 101,
+        morningLiters: 20.0,
+        eveningLiters: 10.0,
+        pricePerLiter: 400,
+        additionalRate: 0,
+        reason: 'Farmer brought additional morning milk',
+      },
+      // 2. New delivery for farmer 102
+      {
+        mccFarmerId: 102,
+        morningLiters: 30.0,
+        eveningLiters: 15.0,
+        pricePerLiter: 400,
+        additionalRate: 0,
+      },
+    ],
+  });
+
+  // Check saved / updated counts
+  assert.equal(batchResult.updated.length, 1);
+  assert.equal(batchResult.saved.length, 1);
+
+  // Check audit log was created for both corrected and created records
+  assert.equal(auditLogs.length, 2);
+  assert.equal(auditLogs[0].action, 'CORRECTED');
+  assert.equal(auditLogs[0].entityId, 501);
+  assert.equal(auditLogs[0].reason, 'Farmer brought additional morning milk');
+  assert.equal(Number(auditLogs[0].previousData.morningLiters), 15.0);
+  assert.equal(Number(auditLogs[0].newData.morningLiters), 20.0);
+
+  assert.equal(auditLogs[1].action, 'CREATED');
+  assert.equal(auditLogs[1].reason, 'Batch spreadsheet intake');
+
+  // Check new record created in DB
+  const rec102 = mockDbRecords.find((r) => r.mccFarmerId === 102);
+  assert.ok(rec102);
+  assert.equal(rec102.totalLiters, 45.0);
 });

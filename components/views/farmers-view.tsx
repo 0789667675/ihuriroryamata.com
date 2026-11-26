@@ -223,6 +223,21 @@ export function FarmersView({
           <form className="search-form farmers-search-form" onSubmit={(event) => { event.preventDefault(); onSearch(); }}>
             <Search size={17} aria-hidden="true" />
             <input aria-label={t('farmersSearchPlaceholder')} placeholder={t('farmersSearchPlaceholder')} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+            {searchQuery ? (
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => {
+                  setSearchQuery('');
+                  onClearFilters();
+                }}
+                aria-label={t('milkClearSearch')}
+                title={t('milkClearSearch')}
+                style={{ padding: '0 4px', minWidth: 'auto', height: 'auto' }}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            ) : null}
             <button type="submit" className="button button-secondary">{t('search')}</button>
           </form>
           {isDairy ? centers.length > 1 ? <label className="farmer-filter-field">{t('activeIkigo')}<select value={selectedCenter} onChange={(event) => onSelectCenter(event.target.value)}>{centers.map((center) => <option key={center.id} value={String(center.id)}>{center.name}</option>)}</select></label> : null

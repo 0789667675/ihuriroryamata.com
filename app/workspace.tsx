@@ -408,11 +408,18 @@ function Login({ onLogin, language, setLanguage, t }: { onLogin: (user: User, no
   const searchParams = useSearchParams();
   const forgotPassword = pathname === '/forgot-password';
   const registering = pathname === '/register' || searchParams?.get('mode') === 'register';
+  const requestedType = searchParams?.get('type')?.toUpperCase();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [name, setName] = useState('');
-  const [accountType, setAccountType] = useState('COLLECTOR');
+  const [accountType, setAccountType] = useState(requestedType === 'COLLECTION_CENTER' ? 'COLLECTION_CENTER' : 'COLLECTOR');
+
+  useEffect(() => {
+    if (requestedType === 'COLLECTION_CENTER' || requestedType === 'COLLECTOR') {
+      setAccountType(requestedType);
+    }
+  }, [requestedType]);
   const [resetStep, setResetStep] = useState<'request' | 'verify' | 'password' | 'complete'>('request');
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -597,6 +604,42 @@ function Login({ onLogin, language, setLanguage, t }: { onLogin: (user: User, no
                   <Building2 size={16} aria-hidden="true" />
                   <span>{t('collectionCenter')}</span>
                 </button>
+              </div>
+
+              {/* Informative distinction between account types */}
+              <div className="auth-account-description-card" style={{
+                marginTop: '10px',
+                padding: '12px 14px',
+                borderRadius: '10px',
+                background: 'rgba(22, 129, 171, 0.06)',
+                border: '1px solid rgba(22, 129, 171, 0.16)',
+                fontSize: '0.8125rem',
+                lineHeight: 1.5,
+                color: '#1a365d'
+              }}>
+                {accountType === 'COLLECTOR' ? (
+                  <div>
+                    <strong style={{ display: 'block', color: '#1681ab', marginBottom: 2 }}>
+                      {language === 'en' ? 'Independent Collector Account' : "Konti y'Umucunda Wigenga"}
+                    </strong>
+                    <span>
+                      {language === 'en'
+                        ? 'Designed for milk collectors managing individual farmers, daily digital notebook recording, deductions, and monthly Ukwezi reconciliations.'
+                        : "Igenewe abacunda bakusanya amata ku borozi ubwabo, bakoresha ifishi y'ikoranabuhanga, ibyakuweho n'ibaruramari ry'ukwezi (Ukwezi)."}
+                    </span>
+                  </div>
+                ) : (
+                  <div>
+                    <strong style={{ display: 'block', color: '#1681ab', marginBottom: 2 }}>
+                      {language === 'en' ? 'Collection Center (MCC) Account · 15 Days Free Trial' : "Ikigo cy'Ikusanyirizo (MCC) · Iminsi 15 y'Ubuntu"}
+                    </strong>
+                    <span>
+                      {language === 'en'
+                        ? 'Designed for dairy centers and cooperatives coordinating multiple collectors with bulk imports (Excel, CSV, PDF), rapid spreadsheet intake, and 50 RWF/L Ejoheza statutory compliance.'
+                        : "Igenewe amakusanyirizo na koperative bicunga abacunda benshi, bikoresha kwinjiza dosiye (Excel, CSV, PDF), ibonobono ryihuta, n'imisanzu ya Ejoheza (50 RWF/L)."}
+                    </span>
+                  </div>
+                )}
               </div>
               <label style={{ display: 'none' }}>
                 {t('accountType')}
@@ -4723,6 +4766,7 @@ const visibleTabs = (isAdmin
                 aria-activedescendant={ifishiResultsOpen && ifishiActiveResultIndex >= 0 && ifishiFarmers[ifishiActiveResultIndex] ? `ifishi-farmer-option-${ifishiFarmers[ifishiActiveResultIndex].id}` : undefined}
                 placeholder={accountCopy('milkFarmerSearch', 'milkAbacundaSearch')}
                 value={ifishiFarmerSearch}
+                className={ifishiFarmerSearch ? 'has-clear' : ''}
                 onFocus={() => setIfishiResultsOpen(true)}
                 onChange={(event) => {
                   const value = event.target.value;
@@ -4738,6 +4782,21 @@ const visibleTabs = (isAdmin
                 }}
                 onKeyDown={handleIfishiSearchKeyDown}
               />
+              {ifishiFarmerSearch ? (
+                <button
+                  type="button"
+                  className="ifishi-search-clear"
+                  onClick={() => {
+                    setIfishiFarmerSearch('');
+                    setIfishiFarmerId('');
+                    setIfishiSelectedFarmer(null);
+                    setIfishiActiveResultIndex(-1);
+                  }}
+                  aria-label={publicLanguage.t('milkClearSearch')}
+                >
+                  <X size={15} aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
             {ifishiResultsOpen ? <div className="ifishi-search-results" id="ifishi-farmer-results" role="listbox" aria-label={publicLanguage.t('ifishiSearchResults')}>
               {ifishiFarmersLoading ? <p className="ifishi-search-state" role="status">{publicLanguage.t('loading')}</p> : ifishiFarmers.length ? ifishiFarmers.map((farmer, index) => <button

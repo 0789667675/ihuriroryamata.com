@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MCCDailyMilk, MCCCollector, MCCFarmer, MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
+import MCCMilkGrid from './mcc-milk-grid';
 
 interface MCCMilkProps {
   settings: MCCOrgSettings | null;
@@ -8,6 +9,7 @@ interface MCCMilkProps {
 }
 
 export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps) {
+  const [viewMode, setViewMode] = useState<'grid' | 'log'>('grid');
   const [records, setRecords] = useState<MCCDailyMilk[]>([]);
   const [collectors, setCollectors] = useState<MCCCollector[]>([]);
   const [farmers, setFarmers] = useState<MCCFarmer[]>([]);
@@ -270,75 +272,109 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                 : 'Injiza amata y\'igitondo n\'ay\'umugoroba, kubira ku giciro cyemejwe, ugenzure agaciro mbisi n\'agasigara.'}
             </p>
           </div>
-          <button
-            type="button"
-            className="mcc-btn mcc-btn-primary"
-            onClick={openRecordModal}
-          >
-            {isEn ? '+ Record Daily Milk' : '+ Injiza Amata'}
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', background: 'var(--mcc-bg-surface-subtle, #f1f5f9)', padding: '3px', borderRadius: '8px', border: '1px solid var(--mcc-border, #e2e8f0)' }}>
+              <button
+                type="button"
+                className={`mcc-btn mcc-btn-xs ${viewMode === 'grid' ? 'mcc-btn-primary' : 'mcc-btn-secondary'}`}
+                onClick={() => setViewMode('grid')}
+                style={{ border: 'none' }}
+              >
+                {isEn ? '⚡ Fast Spreadsheet Grid' : '⚡ Ibonobono ry\'Umuvuduko'}
+              </button>
+              <button
+                type="button"
+                className={`mcc-btn mcc-btn-xs ${viewMode === 'log' ? 'mcc-btn-primary' : 'mcc-btn-secondary'}`}
+                onClick={() => setViewMode('log')}
+                style={{ border: 'none' }}
+              >
+                {isEn ? '📋 Delivery Log' : '📋 Urutonde n\'Ibyanditswe'}
+              </button>
+            </div>
+            <button
+              type="button"
+              className="mcc-btn mcc-btn-primary"
+              onClick={openRecordModal}
+            >
+              {isEn ? '+ Record Single Milk' : '+ Injiza Amata'}
+            </button>
+          </div>
         </div>
 
-        {/* Toolbar & Filter Controls */}
-        <div className="mcc-toolbar-row">
-          <div className="mcc-date-controls">
-            <button
-              type="button"
-              className={`mcc-btn mcc-btn-xs ${!useDateRange ? 'mcc-btn-primary' : 'mcc-btn-secondary'}`}
-              onClick={() => setUseDateRange(false)}
-            >
-              {isEn ? 'Single Day' : 'Umunsi Umwe'}
-            </button>
-            <button
-              type="button"
-              className={`mcc-btn mcc-btn-xs ${useDateRange ? 'mcc-btn-primary' : 'mcc-btn-secondary'}`}
-              onClick={() => setUseDateRange(true)}
-            >
-              {isEn ? 'Date Range' : 'Igihe (Kuva–Kugeza)'}
-            </button>
+        {/* Toolbar & Filter Controls (Log Mode only) */}
+        {viewMode === 'log' && (
+          <div className="mcc-toolbar-row">
+            <div className="mcc-date-controls">
+              <button
+                type="button"
+                className={`mcc-btn mcc-btn-xs ${!useDateRange ? 'mcc-btn-primary' : 'mcc-btn-secondary'}`}
+                onClick={() => setUseDateRange(false)}
+              >
+                {isEn ? 'Single Day' : 'Umunsi Umwe'}
+              </button>
+              <button
+                type="button"
+                className={`mcc-btn mcc-btn-xs ${useDateRange ? 'mcc-btn-primary' : 'mcc-btn-secondary'}`}
+                onClick={() => setUseDateRange(true)}
+              >
+                {isEn ? 'Date Range' : 'Igihe (Kuva–Kugeza)'}
+              </button>
 
-            {!useDateRange ? (
-              <input
-                type="date"
-                className="mcc-input mcc-input-date"
-                value={filterDate}
-                onChange={(e) => setFilterDate(e.target.value)}
-              />
-            ) : (
-              <div className="mcc-date-range-inputs">
+              {!useDateRange ? (
                 <input
                   type="date"
                   className="mcc-input mcc-input-date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  value={filterDate}
+                  onChange={(e) => setFilterDate(e.target.value)}
                 />
-                <span className="mcc-range-sep">→</span>
-                <input
-                  type="date"
-                  className="mcc-input mcc-input-date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                />
-              </div>
-            )}
-          </div>
+              ) : (
+                <div className="mcc-date-range-inputs">
+                  <input
+                    type="date"
+                    className="mcc-input mcc-input-date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                  <span className="mcc-range-sep">→</span>
+                  <input
+                    type="date"
+                    className="mcc-input mcc-input-date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
 
-          <div className="mcc-filter-group">
-            <select
-              className="mcc-select"
-              value={filterCollector}
-              onChange={(e) => setFilterCollector(e.target.value)}
-            >
-              <option value="">{isEn ? 'All Collectors' : 'Abacunda Bose'}</option>
-              {collectors.map((c) => (
-                <option key={c.id} value={c.id}>{c.name} ({c.collectorCode})</option>
-              ))}
-            </select>
+            <div className="mcc-filter-group">
+              <select
+                className="mcc-select"
+                value={filterCollector}
+                onChange={(e) => setFilterCollector(e.target.value)}
+              >
+                <option value="">{isEn ? 'All Collectors' : 'Abacunda Bose'}</option>
+                {collectors.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name} ({c.collectorCode})</option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Summary KPI Strip */}
+      {viewMode === 'grid' ? (
+        <MCCMilkGrid
+          settings={settings}
+          collectors={collectors}
+          farmers={farmers}
+          selectedDate={filterDate}
+          onDateChange={(d) => setFilterDate(d)}
+          onRefreshRecords={loadData}
+          lang={lang}
+        />
+      ) : (
+        <>
+          {/* Summary KPI Strip */}
       <div className="mcc-grid mcc-grid-4">
         <div className="mcc-card mcc-stat-card">
           <div className="mcc-stat-label">{isEn ? 'TOTAL DELIVERIES' : 'IBIKORWA BYOSE'}</div>
@@ -451,6 +487,8 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
           </div>
         )}
       </div>
+      </>
+      )}
 
       {/* Modal: Record / Edit Milk */}
       {isModalOpen && (

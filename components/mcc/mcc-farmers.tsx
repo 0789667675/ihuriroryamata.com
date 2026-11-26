@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MCCFarmer, MCCCollector, MCCOrgSettings, formatLiters } from './mcc-types';
+import MCCBulkImportModal from './mcc-bulk-import-modal';
 
 interface MCCFarmersProps {
   settings: MCCOrgSettings | null;
@@ -20,6 +21,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [editingFarmer, setEditingFarmer] = useState<MCCFarmer | null>(null);
   const [formName, setFormName] = useState('');
   const [formCode, setFormCode] = useState('');
@@ -167,13 +169,22 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
             </p>
           </div>
           {isFarmerAccountingActive && (
-            <button
-              type="button"
-              className="mcc-btn mcc-btn-primary"
-              onClick={openCreateModal}
-            >
-              {isEn ? '+ Register Farmer' : '+ Andika Umworozi'}
-            </button>
+            <div className="mcc-hero-actions">
+              <button
+                type="button"
+                className="mcc-btn mcc-btn-secondary"
+                onClick={() => setIsBulkImportOpen(true)}
+              >
+                {isEn ? '📥 Bulk Import (Excel, CSV, PDF)' : '📥 Injiza Benshi (Excel, CSV, PDF)'}
+              </button>
+              <button
+                type="button"
+                className="mcc-btn mcc-btn-primary"
+                onClick={openCreateModal}
+              >
+                {isEn ? '+ Register Farmer' : '+ Andika Umworozi'}
+              </button>
+            </div>
           )}
         </div>
 
@@ -202,6 +213,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
         {isFarmerAccountingActive && (
           <div className="mcc-toolbar-row">
             <div className="mcc-search-box">
+              <span className="mcc-search-icon" aria-hidden="true">🔍</span>
               <input
                 type="text"
                 className="mcc-input"
@@ -209,6 +221,16 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+              {search && (
+                <button
+                  type="button"
+                  className="mcc-search-clear"
+                  onClick={() => setSearch('')}
+                  aria-label={isEn ? 'Clear search' : 'Gusiba ibyo washakishije'}
+                >
+                  ✕
+                </button>
+              )}
             </div>
             <div className="mcc-filter-group">
               <label className="mcc-label" style={{ marginBottom: 0 }}>{isEn ? 'Filter by Collector:' : 'Hitamo Umucunda:'}</label>
@@ -462,6 +484,20 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
           </div>
         </div>
       )}
+
+      {/* Bulk Import Modal */}
+      <MCCBulkImportModal
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        onSuccess={() => {
+          setIsBulkImportOpen(false);
+          loadData();
+        }}
+        entityType="farmers"
+        collectors={collectors}
+        defaultCollectorId={collectorFilter ? Number(collectorFilter) : null}
+        lang={lang}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MCCCollector, formatRwf, formatLiters } from './mcc-types';
+import MCCBulkImportModal from './mcc-bulk-import-modal';
 
 interface MCCCollectorsProps {
   onNavigateTab: (tab: string) => void;
@@ -12,6 +13,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [editingCollector, setEditingCollector] = useState<MCCCollector | null>(null);
 
   // Form State
@@ -143,18 +145,28 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
                 : 'Genzura abacunda bose bikorera muri iri kusanyirizo, konti zabo z\'ubwishyu n\'ibiciro bagenerwa.'}
             </p>
           </div>
-          <button
-            type="button"
-            className="mcc-btn mcc-btn-primary"
-            onClick={openCreateModal}
-          >
-            {isEn ? '+ Register New Collector' : '+ Andika Umucunda Mushya'}
-          </button>
+          <div className="mcc-hero-actions">
+            <button
+              type="button"
+              className="mcc-btn mcc-btn-secondary"
+              onClick={() => setIsBulkImportOpen(true)}
+            >
+              {isEn ? '📥 Bulk Import (Excel, CSV)' : '📥 Injiza Benshi (Excel, CSV)'}
+            </button>
+            <button
+              type="button"
+              className="mcc-btn mcc-btn-primary"
+              onClick={openCreateModal}
+            >
+              {isEn ? '+ Register New Collector' : '+ Andika Umucunda Mushya'}
+            </button>
+          </div>
         </div>
 
         {/* Toolbar */}
         <div className="mcc-toolbar-row">
           <div className="mcc-search-box">
+            <span className="mcc-search-icon" aria-hidden="true">🔍</span>
             <input
               type="text"
               className="mcc-input"
@@ -162,6 +174,16 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {search && (
+              <button
+                type="button"
+                className="mcc-search-clear"
+                onClick={() => setSearch('')}
+                aria-label={isEn ? 'Clear search' : 'Gusiba ibyo washakishije'}
+              >
+                ✕
+              </button>
+            )}
           </div>
           <div className="mcc-filter-group">
             <select
@@ -399,6 +421,18 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
           </div>
         </div>
       )}
+
+      {/* Bulk Import Modal */}
+      <MCCBulkImportModal
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        onSuccess={() => {
+          setIsBulkImportOpen(false);
+          loadCollectors();
+        }}
+        entityType="collectors"
+        lang={lang}
+      />
     </div>
   );
 }
