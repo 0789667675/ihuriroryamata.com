@@ -16,12 +16,14 @@ interface ParsedRow {
   _tempId: string;
   name: string;
   code: string;
+  farmerCode?: string;
+  collectorCode?: string;
   phone: string;
   nationalId: string;
   bankName: string;
   accountNumber: string;
   collector: string;
-  mccCollectorId?: number | null;
+  mccCollectorId?: number | string | null;
   collectorName?: string;
   location?: string;
   pricePerLiter?: string;
@@ -58,6 +60,14 @@ export default function MCCBulkImportModal({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEn = lang === 'en';
+
+  React.useEffect(() => {
+    if (defaultCollectorId) {
+      setSelectedCollectorId(String(defaultCollectorId));
+    } else if (!selectedCollectorId && collectors[0]?.id) {
+      setSelectedCollectorId(String(collectors[0].id));
+    }
+  }, [defaultCollectorId, collectors, selectedCollectorId]);
 
   if (!isOpen) return null;
 
@@ -174,7 +184,13 @@ export default function MCCBulkImportModal({
     setRows((prev) =>
       prev.map((r) => {
         if (r._tempId !== tempId) return r;
-        const updated = { ...r, [field]: value };
+        const nextCode = field === 'code' ? value : (r.code || r.farmerCode || r.collectorCode || '');
+      const updated: ParsedRow = {
+        ...r,
+        [field]: value,
+        ...(field === 'code' ? { farmerCode: nextCode, collectorCode: nextCode } : {}),
+        ...(field === 'mccCollectorId' ? { mccCollectorId: value ? Number(value) : null } : {}),
+      };
         // Quick local validation recheck
         const errors = [];
         if (!updated.name || !updated.name.trim()) errors.push('Name required');
@@ -459,9 +475,9 @@ export default function MCCBulkImportModal({
                           <input
                             type="text"
                             className="mcc-table-input"
-                            value={r.code || r.farmerCode || ''}
+                            value={r.code || r.farmerCode || r.collectorCode || ''}
                             onChange={(e) => handleCellChange(r._tempId, 'code', e.target.value)}
-                            placeholder="FAR-..."
+                            placeholder={entityType === 'collectors' ? 'COL-...' : 'FAR-...'}
                           />
                         </td>
                         {entityType === 'farmers' && (

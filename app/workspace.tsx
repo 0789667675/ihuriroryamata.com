@@ -58,6 +58,7 @@ import { calculateMilkDifference, projectOwnerMilkEntry } from '@/lib/milk-recon
 import { validateFarmerBatchRows } from '@/lib/utils/multi-entry-validation';
 import { confirmSettlementBatch } from '@/lib/utils/settlement-batch';
 import '@/components/mcc/mcc.css';
+import type { MCCOrgSettings } from '@/components/mcc/mcc-types';
 import MCCDashboard from '@/components/mcc/mcc-dashboard';
 import MCCCollectors from '@/components/mcc/mcc-collectors';
 import MCCFarmers from '@/components/mcc/mcc-farmers';
@@ -542,7 +543,7 @@ function Login({ onLogin, language, setLanguage, t }: { onLogin: (user: User, no
             {forgotPassword
               ? (language === 'en' ? 'Reset Password' : 'Gusubirishamo Ijambobanga')
               : registering
-                ? (language === 'en' ? 'Fungura Konti' : 'Fungura Konti')
+                ? (language === 'en' ? 'Create Account' : 'Fungura Konti')
                 : (language === 'en' ? 'Welcome Back' : 'Murakaza Neza')}
           </h2>
           <p className="auth-card-subtitle">
@@ -641,13 +642,15 @@ function Login({ onLogin, language, setLanguage, t }: { onLogin: (user: User, no
                   </div>
                 )}
               </div>
-              <label style={{ display: 'none' }}>
-                {t('accountType')}
-                <select value={accountType} onChange={(event) => setAccountType(event.target.value)}>
-                  <option value="COLLECTOR">{t('collector')}</option>
-                  <option value="COLLECTION_CENTER">{t('collectionCenter')}</option>
-                </select>
-              </label>
+              <div style={{ display: 'none' }} hidden aria-hidden="true">
+                <label>
+                  {t('accountType')}
+                  <select value={accountType} onChange={(event) => setAccountType(event.target.value)} tabIndex={-1}>
+                    <option value="COLLECTOR">{t('collector')}</option>
+                    <option value="COLLECTION_CENTER">{t('collectionCenter')}</option>
+                  </select>
+                </label>
+              </div>
             </div>
           ) : null}
           {registering ? <p className="subscription-registration-period">{t('registrationSubscriptionNotice')}</p> : null}
@@ -1130,6 +1133,7 @@ const [report, setReport] = useState<Report | null>(null);
   const [accountEmailChangePending, setAccountEmailChangePending] = useState(false);
   const [accountPendingEmail, setAccountPendingEmail] = useState('');
   const [accountAvatarError, setAccountAvatarError] = useState('');
+  const [mccSettings, setMccSettings] = useState<MCCOrgSettings | null>(null);
 
   const isAdmin = user?.role === 'super_admin';
   const isCollector = !!user && user.role !== 'super_admin' && user.accountType === 'COLLECTOR';
@@ -1647,16 +1651,17 @@ const visibleTabs = (isAdmin
     try {
       const result = await fetchDailyWithRetry();
       if (requestId !== dailyRequestRef.current || controller.signal.aborted) return;
-      setDailyCenter(result.center || null);
-      setDailyCenters(result.centers || (result.center ? [result.center] : []));
-      const collectorEntry = result.collectorMilk?.[0] || null;
+      const farmerRows = Array.isArray(result?.farmers) ? result.farmers : [];
+      setDailyCenter(result?.center || null);
+      setDailyCenters(result?.centers || (result?.center ? [result.center] : []));
+      const collectorEntry = result?.collectorMilk?.[0] || null;
       setCollectorMilkEntry(collectorEntry);
-      setDaily((previous) => append ? [...previous, ...result.farmers] : result.farmers);
-      setDailyCursor(result.farmerPagination.nextCursor);
-      setDailyHasMore(result.farmerPagination.hasMore);
-      setDailySummary(result.summary);
+      setDaily((previous) => append ? [...previous, ...farmerRows] : farmerRows);
+      setDailyCursor(result?.farmerPagination?.nextCursor ?? null);
+      setDailyHasMore(Boolean(result?.farmerPagination?.hasMore));
+      if (result?.summary) setDailySummary(result.summary);
       if (tab === 'dashboard' && !append) setDashboardDailyReady(true);
-      setVolumes((previous) => ({ ...previous, ...Object.fromEntries(result.farmers.map((row) => [row.farmerId, { morning: row.volumeMorning ? String(row.volumeMorning) : '', evening: row.volumeEvening ? String(row.volumeEvening) : '' }])) }));
+      setVolumes((previous) => ({ ...previous, ...Object.fromEntries(farmerRows.map((row) => [row.farmerId, { morning: row.volumeMorning ? String(row.volumeMorning) : '', evening: row.volumeEvening ? String(row.volumeEvening) : '' }])) }));
     } catch (reason: any) {
       if (reason?.name === 'AbortError' || controller.signal.aborted) return;
       if (requestId === dailyRequestRef.current) {
@@ -2521,7 +2526,8 @@ const visibleTabs = (isAdmin
   };
 
   const loadAccountProfile = async () => {
-    const result = await api<{ user: AccountProfile }>('/api/auth/profile');
+    const result = await api<{ user?: AccountProfile }>('/api/auth/profile');
+    if (!result?.user) return;
     setAccountProfile(result.user);
     setAccountForm({
       name: result.user.name || '',
@@ -2533,10 +2539,29 @@ const visibleTabs = (isAdmin
     });
   };
 
+  const loadMccSettings = async () => {
+    try {
+      const data = await api<MCCOrgSettings>('/api/mcc/settings', { cache: 'no-store' });
+      setMccSettings(data);
+      return data;
+    } catch {
+      return null;
+    }
+  };
+
+  const updateMccSettings = async (partial: Partial<MCCOrgSettings>) => {
+    const updated = await api<MCCOrgSettings>('/api/mcc/settings', json('PUT', partial));
+    setMccSettings(updated);
+  };
+
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setMccSettings(null);
+      return;
+    }
     loadCenters().catch((reason) => setError(reason.message));
     void loadUnreadCount();
+    if (isDairy) void loadMccSettings();
   }, [user]);
 
   useEffect(() => {
@@ -3591,7 +3616,14 @@ const visibleTabs = (isAdmin
 
   const renderFarmers = () => {
     if (isDairy) {
-      return <MCCFarmers language={publicLanguage.language} />;
+      return (
+        <MCCFarmers
+          settings={mccSettings}
+          onUpdateSettings={updateMccSettings}
+          onNavigateTab={(t) => setTab(t as Tab)}
+          lang={publicLanguage.language}
+        />
+      );
     }
     const collectorManagement = !isCollector && !isDairy ? <div className="assignment-tool">
       <div><span className="eyebrow">{publicLanguage.t('collectorsLinkage')}</span><h3>{publicLanguage.t('assignedCollectors')}</h3></div>
@@ -3792,7 +3824,12 @@ const visibleTabs = (isAdmin
 
   const renderCenters = () => {
     if (isDairy) {
-      return <MCCCollectors language={publicLanguage.language} />;
+      return (
+        <MCCCollectors
+          onNavigateTab={(t) => setTab(t as Tab)}
+          lang={publicLanguage.language}
+        />
+      );
     }
     const ownedCenters = centers.filter((center) => Number(center.owner_user_id) === Number(user?.id));
     const activeCenterName = centers.find((center) => String(center.id) === selectedCenter)?.name || centers[0]?.name || '—';
@@ -4284,7 +4321,13 @@ const visibleTabs = (isAdmin
   };
 
   const renderDairyMilk = () => {
-    return <MCCMilk language={publicLanguage.language} />;
+    return (
+      <MCCMilk
+        settings={mccSettings}
+        onNavigateTab={(t) => setTab(t as Tab)}
+        lang={publicLanguage.language}
+      />
+    );
     const activeCenterName = centers.find((c) => String(c.id) === selectedCenter)?.name || centers[0]?.name || '—';
 
     return (
@@ -4496,7 +4539,7 @@ const visibleTabs = (isAdmin
         await loadDaily();
         await loadFarmers();
       } catch (err: any) {
-        window.alert(err.message || 'Error creating farmer');
+        setError(err.message || 'Error creating farmer');
       } finally {
         setQuickAddBusy(false);
       }
@@ -4570,7 +4613,7 @@ const visibleTabs = (isAdmin
         const next = current === 'accepted' ? 'tested' : current === 'tested' ? 'rejected' : 'accepted';
         if (next === 'rejected') {
           const farmer = daily.find((row) => row.farmerId === farmerId);
-          if (farmer) window.alert(publicLanguage.language === 'en' ? `Milk from ${farmer.farmerName} marked as REJECTED.` : `Amata ya ${farmer.farmerName} yanzwe (Rejected).`);
+          if (farmer) setNotice(publicLanguage.language === 'en' ? `Milk from ${farmer.farmerName} marked as REJECTED.` : `Amata ya ${farmer.farmerName} yanzwe (Rejected).`);
         }
         return { ...previous, [farmerId]: next };
       })}
@@ -4875,7 +4918,13 @@ const visibleTabs = (isAdmin
 
   const renderDashboard = () => {
     if (isDairy) {
-      return <MCCDashboard language={publicLanguage.language} onNavigateTab={(t) => setTab(t as Tab)} />;
+      return (
+        <MCCDashboard
+          settings={mccSettings}
+          onNavigateTab={(t) => setTab(t as Tab)}
+          lang={publicLanguage.language}
+        />
+      );
     }
     // The label and the daily query must use the same authoritative date-only value.
     // Passing the string avoids interpreting local midnight as the previous UTC day.
@@ -4963,7 +5012,13 @@ const visibleTabs = (isAdmin
 
   const renderDeductions = () => {
     if (isDairy) {
-      return <MCCFinancials language={publicLanguage.language} />;
+      return (
+        <MCCFinancials
+          settings={mccSettings}
+          onNavigateTab={(t) => setTab(t as Tab)}
+          lang={publicLanguage.language}
+        />
+      );
     }
     return (
     <>
@@ -5117,7 +5172,13 @@ const visibleTabs = (isAdmin
 
   const renderSettlements = () => {
     if (isDairy) {
-      return <MCCPayroll language={publicLanguage.language} />;
+      return (
+        <MCCPayroll
+          settings={mccSettings}
+          onNavigateTab={(t) => setTab(t as Tab)}
+          lang={publicLanguage.language}
+        />
+      );
     }
     const { startDate, endDate } = getSettlementPeriodBounds(settlementMonth, settlementHalf);
     const reconciliation = settlementReport?.settlementAccounting || null;
@@ -5691,7 +5752,13 @@ const visibleTabs = (isAdmin
 
   const renderReports = () => {
     if (isDairy) {
-      return <MCCReports language={publicLanguage.language} />;
+      return (
+        <MCCReports
+          settings={mccSettings}
+          onNavigateTab={(t) => setTab(t as Tab)}
+          lang={publicLanguage.language}
+        />
+      );
     }
     const reportRows = report?.farmerPayments || [];
     const dairyCollectorRows = report?.collectorSettlementRows || [];
@@ -6044,7 +6111,13 @@ const visibleTabs = (isAdmin
 
   const renderUkwezi = () => {
     if (isDairy) {
-      return <MCCUkwezi language={publicLanguage.language} />;
+      return (
+        <MCCUkwezi
+          settings={mccSettings}
+          onNavigateTab={(t) => setTab(t as Tab)}
+          lang={publicLanguage.language}
+        />
+      );
     }
     const collectorReport = ukweziReport as (Report & CollectorSettlementFields) | null;
     const settlementRows = [...(isDairy ? ukweziReport?.collectorSettlementRows || [] : ukweziReport?.farmerPayments || [])]
@@ -6309,7 +6382,13 @@ const visibleTabs = (isAdmin
 
   const renderAccountSettings = () => {
     if (isDairy) {
-      return <MCCSettings language={publicLanguage.language} />;
+      return (
+        <MCCSettings
+          settings={mccSettings}
+          onUpdateSettings={updateMccSettings}
+          lang={publicLanguage.language}
+        />
+      );
     }
     const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
       let nextTab: 'personal' | 'management' | null = null;
@@ -6866,9 +6945,23 @@ const visibleTabs = (isAdmin
     );
   };
 
+  const formatAuditDetails = (details: unknown) => {
+    if (!details || typeof details !== 'object' || Array.isArray(details)) {
+      return String(details || '—');
+    }
+    const entries = Object.entries(details as Record<string, unknown>).filter(([, v]) => v !== null && v !== undefined && v !== '');
+    if (!entries.length) return '—';
+    return entries.map(([key, val]) => {
+      const label = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+      const value = typeof val === 'object' ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${String(v)}`).join(', ') : String(val);
+      return `${label}: ${value}`;
+    }).join(' · ');
+  };
+
   const renderAdminAudit = () => {
     const totalPages = Math.max(1, Math.ceil((auditRows?.total || 0) / (auditRows?.limit || 50)));
-    return <section className="panel"><div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('auditSecurity')}</span><h2>{publicLanguage.t('auditLog')}</h2></div><span className="count-label">{auditRows?.total ?? '…'} {publicLanguage.t('events')}</span></div><div className="table-scroll"><table><thead><tr><th>{publicLanguage.t('when')}</th><th>{publicLanguage.t('actor')}</th><th>{publicLanguage.t('account')}</th><th>{publicLanguage.t('entity')}</th><th>{publicLanguage.t('actions')}</th><th>{publicLanguage.t('details')}</th></tr></thead><tbody>{(auditRows?.items || []).map((row: any) => <tr key={row.id}><td>{formatDateLabel(row.created_at, publicLanguage.language, { day: 'numeric', month: 'long', year: 'numeric', time: 'short' })}</td><td>{row.actor_name || row.changed_by || publicLanguage.t('systemActor')}</td><td>{row.owner_user_id ?? '—'}</td><td>{row.entity_type} #{row.entity_id}</td><td>{row.action}</td><td><code>{JSON.stringify(row.details || {})}</code></td></tr>)}</tbody></table></div>{auditRows ? <div className="panel-footer admin-payment-pagination"><span>{auditRows.page} / {totalPages}</span><div><button type="button" className="button button-secondary small-button" disabled={auditRows.page <= 1} onClick={() => { void loadAudit(auditRows.page - 1).catch((reason) => setError(reason.message)); }}>{publicLanguage.t('previousPage')}</button><button type="button" className="button button-secondary small-button" disabled={auditRows.page >= totalPages} onClick={() => { void loadAudit(auditRows.page + 1).catch((reason) => setError(reason.message)); }}>{publicLanguage.t('nextPage')}</button></div></div> : null}</section>;
+    const items = auditRows?.items || [];
+    return <section className="panel"><div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('auditSecurity')}</span><h2>{publicLanguage.t('auditLog')}</h2></div><span className="count-label">{auditRows?.total ?? '…'} {publicLanguage.t('events')}</span></div><div className="table-scroll admin-accounts-desktop-table"><table><thead><tr><th>{publicLanguage.t('when')}</th><th>{publicLanguage.t('actor')}</th><th>{publicLanguage.t('account')}</th><th>{publicLanguage.t('entity')}</th><th>{publicLanguage.t('actions')}</th><th>{publicLanguage.t('details')}</th></tr></thead><tbody>{items.map((row: any) => <tr key={row.id}><td>{formatDateLabel(row.created_at, publicLanguage.language, { day: 'numeric', month: 'long', year: 'numeric', time: 'short' })}</td><td>{row.actor_name || row.changed_by || publicLanguage.t('systemActor')}</td><td>{row.owner_user_id ?? '—'}</td><td>{row.entity_type} #{row.entity_id}</td><td><span className="status-pill">{row.action}</span></td><td className="audit-details-cell">{formatAuditDetails(row.details)}</td></tr>)}</tbody></table></div><div className="admin-accounts-mobile-list">{items.map((row: any) => <article key={`audit-m-${row.id}`} className="admin-account-mobile-card"><div><span className="eyebrow">{row.entity_type} #{row.entity_id}</span><h3>{row.action}</h3><small className="block-muted">{formatDateLabel(row.created_at, publicLanguage.language, { day: 'numeric', month: 'short', year: 'numeric', time: 'short' })}</small></div><dl><div><dt>{publicLanguage.t('actor')}</dt><dd>{row.actor_name || row.changed_by || publicLanguage.t('systemActor')}</dd></div><div><dt>{publicLanguage.t('account')}</dt><dd>{row.owner_user_id ?? '—'}</dd></div><div><dt>{publicLanguage.t('details')}</dt><dd>{formatAuditDetails(row.details)}</dd></div></dl></article>)}</div>{auditRows ? <div className="panel-footer admin-payment-pagination"><span>{auditRows.page} / {totalPages}</span><div><button type="button" className="button button-secondary small-button" disabled={auditRows.page <= 1} onClick={() => { void loadAudit(auditRows.page - 1).catch((reason) => setError(reason.message)); }}>{publicLanguage.t('previousPage')}</button><button type="button" className="button button-secondary small-button" disabled={auditRows.page >= totalPages} onClick={() => { void loadAudit(auditRows.page + 1).catch((reason) => setError(reason.message)); }}>{publicLanguage.t('nextPage')}</button></div></div> : null}</section>;
   };
 
   const renderAdminConfig = () => {
@@ -6908,7 +7001,7 @@ const visibleTabs = (isAdmin
       <div className="dashboard-header-block">
         <div className="dashboard-title-group">
           <h1 className="dashboard-main-title">{publicLanguage.t('platformAdmin')}</h1>
-          <p className="dashboard-greeting-subtext">Admin Overview · {user?.name || user?.email}</p>
+          <p className="dashboard-greeting-subtext">{publicLanguage.language === 'en' ? 'Admin Overview' : 'Incamake ya Admin'} · {user?.name || user?.email}</p>
         </div>
         <div className="dashboard-header-badges">
           <span className="date-stamp date-pill-badge">
@@ -6917,7 +7010,7 @@ const visibleTabs = (isAdmin
           </span>
           <span className="status-pill-pulse" role="status" aria-live="polite">
             <span className="pulse-dot" aria-hidden="true" />
-            <span>Sisitemu iri gukora</span>
+            <span>{publicLanguage.t('systemOnline')}</span>
           </span>
         </div>
       </div>
@@ -7144,7 +7237,7 @@ const visibleTabs = (isAdmin
         <div className="topbar-center">
           <span className="topbar-center-pill">
             <Building2 size={13} aria-hidden="true" />
-            <span>{centers.find((c) => String(c.id) === selectedCenter)?.name || (isAdmin ? publicLanguage.t('platformAdmin') : 'Ihuriro ry’Amata')}</span>
+            <span>{(isDairy && mccSettings?.orgName) || centers.find((c) => String(c.id) === selectedCenter)?.name || (isAdmin ? publicLanguage.t('platformAdmin') : "Ihuriro ry'Amata")}</span>
           </span>
         </div>
         <div className="topbar-right">
@@ -7217,7 +7310,13 @@ const visibleTabs = (isAdmin
             {tab === 'billing' && !isAdmin ? renderBilling() : null}
             {tab === 'notifications' && !isAdmin ? <>{renderNotificationFilters()}{renderNotifications()}</> : null}
             {tab === 'settings' ? renderAccountSettings() : null}
-            {tab === 'ifishi' && isDairy ? <MCCFarmerCards language={publicLanguage.language} /> : null}
+            {tab === 'ifishi' && isDairy ? (
+              <MCCFarmerCards
+                settings={mccSettings}
+                onNavigateTab={(t) => setTab(t as Tab)}
+                lang={publicLanguage.language}
+              />
+            ) : null}
             {tab === 'notifications-admin' && isAdmin ? renderNotifications() : null}
             {tab === 'accounts' && isAdmin ? renderAdminAccounts() : null}
             {tab === 'audit' && isAdmin ? renderAdminAudit() : null}

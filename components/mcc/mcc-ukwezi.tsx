@@ -15,6 +15,9 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
   const [summary, setSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [approving, setApproving] = useState(false);
+  const [confirmApproveOpen, setConfirmApproveOpen] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCollectorFilter, setSelectedCollectorFilter] = useState('');
   const [expandedCollectorIds, setExpandedCollectorIds] = useState<Record<number, boolean>>({});
@@ -24,13 +27,17 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
   const loadPeriod = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const res = await fetch(`/api/mcc/ukwezi?year=${year}&month=${month}&periodType=${periodType}`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setSummary(data);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load Ukwezi summary.' : "Ntibyakunze gushaka raporo y'ukwezi."));
       }
-    } catch (err) {
+      const data = await res.json();
+      setSummary(data);
+    } catch (err: any) {
       console.error('Failed to load MCC ukwezi:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to load Ukwezi summary.' : "Ntibyakunze gushaka raporo y'ukwezi."));
     } finally {
       setLoading(false);
     }
@@ -41,13 +48,9 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
   }, [year, month, periodType]);
 
   const handleApprove = async () => {
-    if (!confirm(isEn
-      ? 'Confirm approval of this 15-day accounting report? The historical values will be frozen.'
-      : 'Uremeza ko wemeje iyi raporo y\'iminsi 15? Imibare yayo irahita ibikwa mu mateka.')) {
-      return;
-    }
     try {
       setApproving(true);
+      setActionError('');
       const res = await fetch(`/api/mcc/ukwezi/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -56,11 +59,12 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Approval failed.');
+        throw new Error(err.message || (isEn ? 'Approval failed.' : 'Kwemeza raporo ntibyakunze.'));
       }
+      setConfirmApproveOpen(false);
       loadPeriod();
     } catch (err: any) {
-      alert(err.message || 'Error approving period.');
+      setActionError(err?.message || (isEn ? 'Error approving period.' : 'Habaye ikibazo mu kwemeza raporo.'));
     } finally {
       setApproving(false);
     }
@@ -136,14 +140,14 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
             </p>
           </div>
           <div className="mcc-hero-actions">
-            {!isApproved && (
+            {!isApproved && !confirmApproveOpen && (
               <button
                 type="button"
                 className="mcc-btn mcc-btn-success"
                 disabled={approving || rawCollectors.length === 0}
-                onClick={handleApprove}
+                onClick={() => { setActionError(''); setConfirmApproveOpen(true); }}
               >
-                {approving ? (isEn ? 'Approving...' : 'Biri kwemezwa...') : (isEn ? '✓ Approve Period' : '✓ Emeza Raporo')}
+                {approving ? (isEn ? 'Approving...' : 'Biri kwemezwa...') : (isEn ? 'Approve Period' : 'Emeza Raporo')}
               </button>
             )}
             <button
@@ -152,7 +156,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
               onClick={downloadOverallPdf}
               title={isEn ? 'Download Overall Collectors Ukwezi PDF' : 'Kurohamo Raporo Rusange y\'Abacunda (PDF)'}
             >
-              {isEn ? '📄 Overall PDF' : '📄 Raporo Rusange (PDF)'}
+              {isEn ? 'Overall PDF' : 'Raporo Rusange (PDF)'}
             </button>
             <button
               type="button"
@@ -160,7 +164,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
               onClick={downloadOverallExcel}
               title={isEn ? 'Download Overall Collectors Ukwezi Excel' : 'Kurohamo Raporo Rusange y\'Abacunda (Excel)'}
             >
-              {isEn ? '📊 Overall Excel' : '📊 Raporo Rusange (Excel)'}
+              {isEn ? 'Overall Excel' : 'Raporo Rusange (Excel)'}
             </button>
             <button
               type="button"
@@ -168,7 +172,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
               onClick={download15DayPdf}
               title={isEn ? 'Download 15-Day Summary Sheet (PDF)' : 'Incamake y\'Iminsi 15 (PDF)'}
             >
-              {isEn ? '📄 Summary PDF' : '📄 Incamake (PDF)'}
+              {isEn ? 'Summary PDF' : 'Incamake (PDF)'}
             </button>
             <button
               type="button"
@@ -176,10 +180,37 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
               onClick={download15DayExcel}
               title={isEn ? 'Download 15-Day Summary Sheet (Excel)' : 'Incamake y\'Iminsi 15 (Excel)'}
             >
-              {isEn ? '📊 Summary Excel' : '📊 Incamake (Excel)'}
+              {isEn ? 'Summary Excel' : 'Incamake (Excel)'}
             </button>
           </div>
         </div>
+
+        {confirmApproveOpen && (
+          <div className="mcc-alert-info" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>
+              {isEn
+                ? 'Confirm approval of this 15-day accounting report? Historical figures will be frozen.'
+                : "Uremeza ko wemeje iyi raporo y'iminsi 15? Imibare yayo irahita ibikwa mu mateka."}
+            </span>
+            <div className="mcc-btn-group">
+              <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-success" disabled={approving} onClick={handleApprove}>
+                {approving ? (isEn ? 'Approving...' : 'Biri kwemezwa...') : (isEn ? 'Confirm Approval' : 'Emeza Burundu')}
+              </button>
+              <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" disabled={approving} onClick={() => setConfirmApproveOpen(false)}>
+                {isEn ? 'Cancel' : 'Hagarika'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(loadError || actionError) && (
+          <div className="mcc-alert-danger" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{actionError || loadError}</span>
+            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadPeriod}>
+              {isEn ? 'Retry' : 'Ongera ugerageze'}
+            </button>
+          </div>
+        )}
 
         {/* Period Selector & Search Filter Bar */}
         <div className="mcc-toolbar-row">

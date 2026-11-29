@@ -367,7 +367,7 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
             </div>
             <p className="lp-faq-help">
               {lang === 'en' ? 'Still stuck? Email ' : 'Ukeneye ubufasha? Andikira '}
-              <a href="mailto:support@ihuriroryamata.com">support@ihuriroryamata.com</a>
+              <a href="mailto:snemeyimana@gmail.com">snemeyimana@gmail.com</a>
             </p>
           </div>
         </section>
@@ -394,7 +394,6 @@ export default function WelcomePage({ copyrightYear }: { copyrightYear: number }
           </div>
           <div className="lp-footer-col">
             <h3>{lang === 'en' ? 'Contact' : 'Twandikire'}</h3>
-            <a href="mailto:support@ihuriroryamata.com">support@ihuriroryamata.com</a>
             <a href="mailto:snemeyimana@gmail.com">snemeyimana@gmail.com</a>
             <span>{lang === 'en' ? 'Rwanda' : 'u Rwanda'}</span>
           </div>

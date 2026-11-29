@@ -29,6 +29,9 @@ export default function MCCFinancials({ settings, onNavigateTab, lang }: MCCFina
   const [formAmount, setFormAmount] = useState('');
   const [formNotes, setFormNotes] = useState('');
   const [formError, setFormError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const isEn = lang === 'en';
@@ -38,6 +41,7 @@ export default function MCCFinancials({ settings, onNavigateTab, lang }: MCCFina
   const loadData = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const cRes = await fetch(`/api/mcc/collectors`, { credentials: 'include' });
       if (cRes.ok) {
         const cData = await cRes.json();
@@ -55,12 +59,15 @@ export default function MCCFinancials({ settings, onNavigateTab, lang }: MCCFina
       let url = `/api/mcc/financials?category=${categoryFilter}`;
       if (collectorFilter) url += `&collectorId=${collectorFilter}`;
       const res = await fetch(url, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setFinancials(Array.isArray(data) ? data : []);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load financial records.' : 'Ntibyakunze gushaka ibyakuweho.'));
       }
-    } catch (err) {
+      const data = await res.json();
+      setFinancials(Array.isArray(data) ? data : []);
+    } catch (err: any) {
       console.error('Failed to load financials:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to load financial records.' : 'Ntibyakunze gushaka ibyakuweho.'));
     } finally {
       setLoading(false);
     }
@@ -131,19 +138,24 @@ export default function MCCFinancials({ settings, onNavigateTab, lang }: MCCFina
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm(isEn ? 'Are you sure you want to delete this financial adjustment?' : 'Uremeza ko ushaka gusiba iki giciro cyakuweho?')) {
-      return;
-    }
     try {
+      setDeleting(true);
+      setLoadError('');
       const res = await fetch(`/api/mcc/financials/${id}`, {
         method: 'DELETE',
         credentials: 'include',
       });
-      if (res.ok) {
-        loadData();
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to delete adjustment.' : 'Ntibyakunze gusiba iki giciro.'));
       }
-    } catch (err) {
+      setConfirmDeleteId(null);
+      loadData();
+    } catch (err: any) {
       console.error('Failed to delete financial record:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to delete adjustment.' : 'Ntibyakunze gusiba iki giciro.'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -237,6 +249,14 @@ export default function MCCFinancials({ settings, onNavigateTab, lang }: MCCFina
 
       {/* Financials Table */}
       <div className="mcc-card">
+        {loadError ? (
+          <div className="mcc-alert-danger" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+            <span>{loadError}</span>
+            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadData}>
+              {isEn ? 'Retry' : 'Ongera ugerageze'}
+            </button>
+          </div>
+        ) : null}
         {loading ? (
           <div className="mcc-loading">{isEn ? 'Loading financial records...' : 'Turimo gushaka ibyakuweho...'}</div>
         ) : financials.length === 0 ? (
@@ -247,7 +267,8 @@ export default function MCCFinancials({ settings, onNavigateTab, lang }: MCCFina
             </button>
           </div>
         ) : (
-          <div className="mcc-table-wrapper">
+          <>
+          <div className="mcc-table-wrapper mcc-desktop-only">
             <table className="mcc-table">
               <thead>
                 <tr>
@@ -274,19 +295,76 @@ export default function MCCFinancials({ settings, onNavigateTab, lang }: MCCFina
                     <td className="mcc-td-bold mcc-text-warning">{formatRwf(f.amount)}</td>
                     <td>{f.notes || '—'}</td>
                     <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        className="mcc-btn mcc-btn-xs mcc-btn-danger"
-                        onClick={() => handleDelete(f.id)}
-                      >
-                        {isEn ? 'Delete' : 'Siba'}
-                      </button>
+                      {confirmDeleteId === f.id ? (
+                        <div className="mcc-btn-group" style={{ justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            className="mcc-btn mcc-btn-xs mcc-btn-danger"
+                            disabled={deleting}
+                            onClick={() => handleDelete(f.id)}
+                          >
+                            {deleting ? '...' : (isEn ? 'Confirm' : 'Emeza')}
+                          </button>
+                          <button
+                            type="button"
+                            className="mcc-btn mcc-btn-xs mcc-btn-secondary"
+                            disabled={deleting}
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            {isEn ? 'Cancel' : 'Oya'}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="mcc-btn mcc-btn-xs mcc-btn-danger"
+                          onClick={() => setConfirmDeleteId(f.id)}
+                        >
+                          {isEn ? 'Delete' : 'Siba'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <div className="mcc-mobile-cards">
+            {financials.map((f) => (
+              <article key={`m-${f.id}`} className="mcc-mobile-card">
+                <div className="mcc-mobile-card-head">
+                  <div>
+                    <span className="mcc-badge mcc-badge-warning">{f.category}</span>
+                    <h3 className="mcc-mobile-card-title">{f.collectorName} ({f.collectorCode})</h3>
+                    {isModeB && f.farmerName ? <span className="mcc-mobile-card-sub">{f.farmerName}</span> : null}
+                  </div>
+                  <strong className="mcc-text-warning">{formatRwf(f.amount)}</strong>
+                </div>
+                <dl className="mcc-mobile-card-dl">
+                  <div><dt>{isEn ? 'Date' : 'Itariki'}</dt><dd>{f.recordDate}</dd></div>
+                  <div><dt>{isEn ? 'Period' : 'Igihe'}</dt><dd>{f.periodStart} → {f.periodEnd}</dd></div>
+                  {f.notes ? <div className="mcc-mobile-dl-full"><dt>{isEn ? 'Notes' : 'Ibisobanuro'}</dt><dd>{f.notes}</dd></div> : null}
+                </dl>
+                <div className="mcc-mobile-card-actions">
+                  {confirmDeleteId === f.id ? (
+                    <>
+                      <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-danger" disabled={deleting} onClick={() => handleDelete(f.id)}>
+                        {isEn ? 'Confirm Delete' : 'Emeza Gusiba'}
+                      </button>
+                      <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" disabled={deleting} onClick={() => setConfirmDeleteId(null)}>
+                        {isEn ? 'Cancel' : 'Hagarika'}
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-danger" onClick={() => setConfirmDeleteId(f.id)}>
+                      {isEn ? 'Delete' : 'Siba'}
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+          </>
         )}
       </div>
 

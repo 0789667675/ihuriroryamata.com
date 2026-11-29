@@ -28,6 +28,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
   const [formCustomAdditionalRate, setFormCustomAdditionalRate] = useState('');
   const [formStatus, setFormStatus] = useState<'active' | 'inactive'>('active');
   const [formError, setFormError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const isEn = lang === 'en';
@@ -35,13 +36,17 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
   const loadCollectors = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const res = await fetch(`/api/mcc/collectors?search=${encodeURIComponent(search)}&status=${statusFilter}`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setCollectors(Array.isArray(data) ? data : []);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load collectors.' : 'Ntibyakunze gushaka abacunda.'));
       }
-    } catch (err) {
+      const data = await res.json();
+      setCollectors(Array.isArray(data) ? data : []);
+    } catch (err: any) {
       console.error('Failed to load collectors:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to load collectors.' : 'Ntibyakunze gushaka abacunda.'));
     } finally {
       setLoading(false);
     }
@@ -201,7 +206,14 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
 
       {/* Collectors Table */}
       <div className="mcc-card">
-        {loading ? (
+        {loadError ? (
+          <div className="mcc-alert-danger" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{loadError}</span>
+            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadCollectors}>
+              {isEn ? 'Retry' : 'Ongera ugerageze'}
+            </button>
+          </div>
+        ) : loading ? (
           <div className="mcc-loading">{isEn ? 'Loading collectors...' : 'Turimo gushaka abacunda...'}</div>
         ) : collectors.length === 0 ? (
           <div className="mcc-empty-state">
@@ -211,7 +223,8 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
             </button>
           </div>
         ) : (
-          <div className="mcc-table-wrapper">
+          <>
+          <div className="mcc-table-wrapper mcc-desktop-only">
             <table className="mcc-table">
               <thead>
                 <tr>
@@ -270,6 +283,36 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
               </tbody>
             </table>
           </div>
+          <div className="mcc-mobile-cards">
+            {collectors.map((col) => (
+              <article key={`m-${col.id}`} className="mcc-mobile-card">
+                <div className="mcc-mobile-card-head">
+                  <div>
+                    <span className="mcc-code-pill">{col.collectorCode}</span>
+                    <h3 className="mcc-mobile-card-title">{col.name}</h3>
+                    <span className="mcc-mobile-card-sub">{col.location || '—'}</span>
+                  </div>
+                  <span className={`mcc-badge ${col.status === 'active' ? 'mcc-badge-success' : 'mcc-badge-danger'}`}>
+                    {col.status === 'active' ? (isEn ? 'Active' : 'Arakora') : (isEn ? 'Inactive' : 'Hagaritswe')}
+                  </span>
+                </div>
+                <dl className="mcc-mobile-card-dl">
+                  <div><dt>{isEn ? 'Phone' : 'Telefoni'}</dt><dd>{col.phone || '—'}</dd></div>
+                  <div><dt>{isEn ? 'Bank & Account' : 'Banki na Konti'}</dt><dd>{col.bankName || 'BK'} · {col.accountNumber || '—'}</dd></div>
+                  <div><dt>{isEn ? 'Delivered Milk' : 'Amata yose'}</dt><dd><strong>{formatLiters(col.totalLiters)}</strong></dd></div>
+                  <div><dt>Ejoheza (50 RWF/L)</dt><dd style={{ color: '#105a78', fontWeight: 700 }}>{formatRwf((Number(col.totalLiters) || 0) * 50)}</dd></div>
+                  <div><dt>{isEn ? 'Rate' : 'Igiciro'}</dt><dd>{col.customPricePerLiter ? `${formatRwf(col.customPricePerLiter)}/L` : (isEn ? 'Standard' : 'Bisanzwe')}</dd></div>
+                  <div><dt>{isEn ? 'Farmers' : 'Aborozi'}</dt><dd>{col.farmerCount || 0}</dd></div>
+                </dl>
+                <div className="mcc-mobile-card-actions">
+                  <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={() => openEditModal(col)}>
+                    {isEn ? 'Edit Collector' : 'Hindura Umucunda'}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+          </>
         )}
       </div>
 

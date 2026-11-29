@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { MCCDailyMilk, MCCCollector, MCCFarmer, MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
+import React, { useState, useEffect, useCallback } from 'react';
+import { MCCDailyMilk, MCCCollector, MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
 import MCCMilkGrid from './mcc-milk-grid';
 
 interface MCCMilkProps {
@@ -12,14 +12,13 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
   const [viewMode, setViewMode] = useState<'grid' | 'log'>('grid');
   const [records, setRecords] = useState<MCCDailyMilk[]>([]);
   const [collectors, setCollectors] = useState<MCCCollector[]>([]);
-  const [farmers, setFarmers] = useState<MCCFarmer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // Filters
   const todayStr = new Date().toISOString().slice(0, 10);
   const [filterDate, setFilterDate] = useState(todayStr);
   const [filterCollector, setFilterCollector] = useState('');
-  const [filterFarmer, setFilterFarmer] = useState('');
   const [useDateRange, setUseDateRange] = useState(false);
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
@@ -29,7 +28,6 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
   const [editingRecord, setEditingRecord] = useState<MCCDailyMilk | null>(null);
   const [formDate, setFormDate] = useState(todayStr);
   const [formCollectorId, setFormCollectorId] = useState('');
-  const [formFarmerId, setFormFarmerId] = useState('');
   const [formMorning, setFormMorning] = useState('');
   const [formEvening, setFormEvening] = useState('');
   const [formPrice, setFormPrice] = useState('');
@@ -38,87 +36,85 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
   const [formNotes, setFormNotes] = useState('');
   const [formReason, setFormReason] = useState('');
   const [formError, setFormError] = useState('');
+  const [duplicateConfirmed, setDuplicateConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Void Modal State
   const [voidRecordId, setVoidRecordId] = useState<number | null>(null);
   const [voidReason, setVoidReason] = useState('');
+  const [voidError, setVoidError] = useState('');
   const [voidSubmitting, setVoidSubmitting] = useState(false);
 
   const isEn = lang === 'en';
-  const isModeB = settings?.farmerAccountingEnabled || settings?.accountingMode === 'MODE_B';
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      // Load collectors
+      setLoadError('');
+
       const cRes = await fetch(`/api/mcc/collectors`, { credentials: 'include' });
-      if (cRes.ok) {
-        const cData = await cRes.json();
-        setCollectors(Array.isArray(cData) ? cData : []);
+      if (!cRes.ok) {
+        const err = await cRes.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load collectors.' : 'Ntibyakunze gushaka abacunda.'));
       }
+      const cData = await cRes.json();
+      setCollectors(Array.isArray(cData) ? cData : []);
 
-      // Load farmers if Mode B
-      if (isModeB) {
-        const fRes = await fetch(`/api/mcc/farmers?limit=1000`, { credentials: 'include' });
-        if (fRes.ok) {
-          const fData = await fRes.json();
-          setFarmers(fData.data || []);
-        }
-      }
-
-      // Load milk records
       let url = `/api/mcc/milk?`;
       if (useDateRange) {
-        url += `startDate=${startDate}&endDate=${endDate}`;
+        url += `startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`;
       } else {
-        url += `date=${filterDate}`;
+        url += `date=${encodeURIComponent(filterDate)}`;
       }
-      if (filterCollector) url += `&collectorId=${filterCollector}`;
-      if (filterFarmer) url += `&farmerId=${filterFarmer}`;
+      if (filterCollector) url += `&collectorId=${encodeURIComponent(filterCollector)}`;
 
       const res = await fetch(url, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setRecords(Array.isArray(data) ? data : []);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load daily milk records.' : 'Ntibyakunze gushaka amata ya buri munsi.'));
       }
-    } catch (err) {
+      const data = await res.json();
+      // Keep daily MCC intake strictly collector-level (mccFarmerId == null)
+      const collectorOnly = (Array.isArray(data) ? data : []).filter((r: MCCDailyMilk) => !r.mccFarmerId);
+      setRecords(collectorOnly);
+    } catch (err: any) {
       console.error('Failed to load milk records:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to load milk records.' : 'Ntibyakunze gushaka amata.'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [filterDate, startDate, endDate, useDateRange, filterCollector, isEn]);
 
   useEffect(() => {
     loadData();
-  }, [filterDate, startDate, endDate, useDateRange, filterCollector, filterFarmer]);
+  }, [loadData]);
 
-  // When collector selection changes in the form, auto-fill prices
+  // Auto-fill collector rate when collector selection or settings change (only for new records)
   useEffect(() => {
-    if (formCollectorId) {
-      const col = collectors.find((c) => Number(c.id) === Number(formCollectorId));
-      if (col) {
-        setFormPrice(String(col.customPricePerLiter || settings?.baseMilkPrice || 400));
-        setFormAddRate(String(col.customAdditionalRate || settings?.additionalRate || 0));
-      }
+    if (editingRecord || !formCollectorId) return;
+    const col = collectors.find((c) => Number(c.id) === Number(formCollectorId));
+    if (col) {
+      setFormPrice(String(col.customPricePerLiter || settings?.baseMilkPrice || 400));
+      setFormAddRate(String(col.customAdditionalRate || settings?.additionalRate || 0));
     }
-  }, [formCollectorId, settings]);
+  }, [formCollectorId, collectors, settings, editingRecord]);
 
   const openRecordModal = () => {
+    const firstCol = collectors.find((c) => c.status !== 'inactive') || collectors[0];
     setEditingRecord(null);
     setFormDate(filterDate || todayStr);
-    setFormCollectorId(collectors[0]?.id ? String(collectors[0].id) : '');
-    setFormFarmerId('');
+    setFormCollectorId(firstCol?.id ? String(firstCol.id) : '');
     setFormMorning('');
     setFormEvening('');
-    const baseP = collectors[0]?.customPricePerLiter || settings?.baseMilkPrice || 400;
-    const addR = collectors[0]?.customAdditionalRate || settings?.additionalRate || 0;
+    const baseP = firstCol?.customPricePerLiter || settings?.baseMilkPrice || 400;
+    const addR = firstCol?.customAdditionalRate || settings?.additionalRate || 0;
     setFormPrice(String(baseP));
     setFormAddRate(String(addR));
     setFormDeductions('');
     setFormNotes('');
     setFormReason('');
     setFormError('');
+    setDuplicateConfirmed(false);
     setIsModalOpen(true);
   };
 
@@ -126,7 +122,6 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
     setEditingRecord(r);
     setFormDate(r.recordDate);
     setFormCollectorId(String(r.mccCollectorId));
-    setFormFarmerId(r.mccFarmerId ? String(r.mccFarmerId) : '');
     setFormMorning(String(r.morningLiters));
     setFormEvening(String(r.eveningLiters));
     setFormPrice(String(r.pricePerLiter));
@@ -135,6 +130,7 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
     setFormNotes(r.notes || '');
     setFormReason('');
     setFormError('');
+    setDuplicateConfirmed(false);
     setIsModalOpen(true);
   };
 
@@ -147,24 +143,26 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
     const m = Number(formMorning || 0);
     const ev = Number(formEvening || 0);
     if (m <= 0 && ev <= 0) {
-      setFormError(isEn ? 'Morning or evening milk quantity must be greater than 0.' : 'Amata y\'igitondo cyangwa umugoroba agomba kurenga zero.');
+      setFormError(isEn ? 'Morning or evening milk quantity must be greater than 0.' : "Amata y'igitondo cyangwa umugoroba agomba kurenga zero.");
       return;
     }
 
-    // Duplicate check for new record
-    if (!editingRecord) {
+    if (!editingRecord && !duplicateConfirmed) {
       const isDuplicate = records.some(
-        (r) => r.recordDate === formDate
+        (r) =>
+          r.recordDate === formDate
           && Number(r.mccCollectorId) === Number(formCollectorId)
-          && (isModeB ? Number(r.mccFarmerId || 0) === Number(formFarmerId || 0) : true)
+          && !r.mccFarmerId
           && r.status === 'valid'
       );
       if (isDuplicate) {
-        if (!confirm(isEn
-          ? 'Warning: A milk delivery is already recorded for this collector/farmer on this date. Do you want to continue?'
-          : 'Iburira: Hari andi mata asanzwe yanditse kuri uyu munsi n\'uyu mucunda. Urashaka gukomeza?')) {
-          return;
-        }
+        setDuplicateConfirmed(true);
+        setFormError(
+          isEn
+            ? 'A delivery already exists for this collector on this date. Submit again to confirm recording an additional entry.'
+            : 'Hari andi mata asanzwe yanditse kuri uyu munsi n’uyu mucunda. Kanda kongera ubike niba ushaka kuyongera.'
+        );
+        return;
       }
     }
 
@@ -173,7 +171,7 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
       setFormError('');
       const payload = {
         mccCollectorId: Number(formCollectorId),
-        mccFarmerId: formFarmerId ? Number(formFarmerId) : null,
+        mccFarmerId: null,
         recordDate: formDate,
         morningLiters: m,
         eveningLiters: ev,
@@ -196,13 +194,14 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Failed to save daily milk.');
+        throw new Error(err.message || (isEn ? 'Failed to save daily milk.' : 'Ntibyakunze kubika amata.'));
       }
 
       setIsModalOpen(false);
+      setDuplicateConfirmed(false);
       loadData();
     } catch (err: any) {
-      setFormError(err.message || 'Error saving milk record.');
+      setFormError(err?.message || (isEn ? 'Error saving milk record.' : 'Habaye ikibazo mu kubika amata.'));
     } finally {
       setSubmitting(false);
     }
@@ -210,9 +209,10 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
 
   const handleVoid = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!voidReason.trim()) return;
+    if (!voidReason.trim() || !voidRecordId) return;
     try {
       setVoidSubmitting(true);
+      setVoidError('');
       const res = await fetch(`/api/mcc/milk/${voidRecordId}/void`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -221,19 +221,19 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Failed to void record.');
+        throw new Error(err.message || (isEn ? 'Failed to void record.' : 'Ntibyakunze gutesha agaciro aya mata.'));
       }
       setVoidRecordId(null);
       setVoidReason('');
       loadData();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error voiding record.');
+    } catch (err: any) {
+      setVoidError(err instanceof Error ? err.message : (isEn ? 'Error voiding record.' : 'Habaye ikibazo mu gutesha agaciro.'));
     } finally {
       setVoidSubmitting(false);
     }
   };
 
-  // Calculations for display
+  // Calculations for modal preview
   const mVal = Number(formMorning || 0);
   const evVal = Number(formEvening || 0);
   const totL = Number((mVal + evVal).toFixed(2));
@@ -251,11 +251,6 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
   const sumGross = validRecords.reduce((s, r) => s + Number(r.grossAmount || 0), 0);
   const sumNet = validRecords.reduce((s, r) => s + Number(r.netAmount || 0), 0);
 
-  // Filtered farmers by selected collector in modal
-  const eligibleModalFarmers = formCollectorId
-    ? farmers.filter((f) => Number(f.mccCollectorId) === Number(formCollectorId))
-    : farmers;
-
   return (
     <div className="mcc-container">
       {/* Top Banner & Actions */}
@@ -263,13 +258,13 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
         <div className="mcc-card-header-row">
           <div>
             <div className="mcc-badge mcc-badge-primary">
-              {isEn ? 'DAILY MILK REGISTER (DOCUMENT 3)' : 'IKAYE Y\'AMATA Y\'IKUSANYIRIZO'}
+              {isEn ? 'COLLECTOR DAILY MILK INTAKE' : "IKAYE Y'AMATA Y'ABACUNDA"}
             </div>
-            <h1 className="mcc-card-title">{isEn ? 'Daily Milk Register' : 'Amata ya Buri Munsi'}</h1>
+            <h1 className="mcc-card-title">{isEn ? 'Daily Milk Register (Collectors)' : 'Amata ya Buri Munsi (Abacunda)'}</h1>
             <p className="mcc-card-subtitle">
               {isEn
-                ? 'Record morning and evening milk quantities, apply rates, and track financial net values.'
-                : 'Injiza amata y\'igitondo n\'ay\'umugoroba, kubira ku giciro cyemejwe, ugenzure agaciro mbisi n\'agasigara.'}
+                ? 'Record daily morning and evening collector deliveries cleanly. Individual farmer distributions are handled separately under Farmers / Ifishi.'
+                : "Injiza amata y'igitondo n'ay'umugoroba ya buri mucunda. Aborozi ku giti cyabo bakurikiranwa mu bice by'Aborozi n'Ifishi."}
             </p>
           </div>
           <div className="mcc-hero-actions">
@@ -280,7 +275,7 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                 onClick={() => setViewMode('grid')}
                 style={{ border: 'none' }}
               >
-                {isEn ? '⚡ Fast Spreadsheet Grid' : '⚡ Ibonobono ry\'Umuvuduko'}
+                {isEn ? 'Fast Collector Sheet' : 'Urutonde rw’Abacunda'}
               </button>
               <button
                 type="button"
@@ -288,7 +283,7 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                 onClick={() => setViewMode('log')}
                 style={{ border: 'none' }}
               >
-                {isEn ? '📋 Delivery Log' : '📋 Urutonde n\'Ibyanditswe'}
+                {isEn ? 'Delivery Log' : "Urutonde rw'Ibyanditswe"}
               </button>
             </div>
             <button
@@ -296,7 +291,7 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
               className="mcc-btn mcc-btn-primary"
               onClick={openRecordModal}
             >
-              {isEn ? '+ Record Single Milk' : '+ Injiza Amata'}
+              {isEn ? '+ Record Single Delivery' : '+ Injiza Amata'}
             </button>
           </div>
         </div>
@@ -366,7 +361,6 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
         <MCCMilkGrid
           settings={settings}
           collectors={collectors}
-          farmers={farmers}
           selectedDate={filterDate}
           onDateChange={(d) => setFilterDate(d)}
           onRefreshRecords={loadData}
@@ -374,129 +368,178 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
         />
       ) : (
         <>
-          {/* Summary KPI Strip */}
-      <div className="mcc-grid mcc-grid-4">
-        <div className="mcc-card mcc-stat-card">
-          <div className="mcc-stat-label">{isEn ? 'TOTAL DELIVERIES' : 'IBIKORWA BYOSE'}</div>
-          <div className="mcc-stat-value">{validRecords.length}</div>
-        </div>
-        <div className="mcc-card mcc-stat-card">
-          <div className="mcc-stat-label">{isEn ? 'MORNING MILK' : 'IGITONDO (L)'}</div>
-          <div className="mcc-stat-value">{formatLiters(sumMorning)}</div>
-        </div>
-        <div className="mcc-card mcc-stat-card">
-          <div className="mcc-stat-label">{isEn ? 'EVENING MILK' : 'UMUGOROBA (L)'}</div>
-          <div className="mcc-stat-value">{formatLiters(sumEvening)}</div>
-        </div>
-        <div className="mcc-card mcc-stat-card mcc-stat-card-highlight">
-          <div className="mcc-stat-label">{isEn ? 'TOTAL LITERS' : 'YOSE HAMWE (L)'}</div>
-          <div className="mcc-stat-value">{formatLiters(sumTotalL)}</div>
-        </div>
-      </div>
-
-      {/* Milk Records Table */}
-      <div className="mcc-card">
-        {loading ? (
-          <div className="mcc-loading">{isEn ? 'Loading milk records...' : 'Turimo gushaka amata...'}</div>
-        ) : records.length === 0 ? (
-          <div className="mcc-empty-state">
-            <p>{isEn ? 'No milk records found for this date/range.' : 'Nta mata yabonetse kuri iyi tariki cyangwa muri iki gihe.'}</p>
-            <button type="button" className="mcc-btn mcc-btn-primary" onClick={openRecordModal}>
-              {isEn ? 'Record Milk Delivery' : 'Injiza Amata Ubu'}
-            </button>
+          <div className="mcc-grid mcc-grid-4">
+            <div className="mcc-card mcc-stat-card">
+              <div className="mcc-stat-label">{isEn ? 'VALID DELIVERIES' : 'IBIKORWA BYEMEWE'}</div>
+              <div className="mcc-stat-value">{validRecords.length}</div>
+            </div>
+            <div className="mcc-card mcc-stat-card">
+              <div className="mcc-stat-label">{isEn ? 'MORNING MILK' : 'IGITONDO (L)'}</div>
+              <div className="mcc-stat-value">{formatLiters(sumMorning)}</div>
+            </div>
+            <div className="mcc-card mcc-stat-card">
+              <div className="mcc-stat-label">{isEn ? 'EVENING MILK' : 'UMUGOROBA (L)'}</div>
+              <div className="mcc-stat-value">{formatLiters(sumEvening)}</div>
+            </div>
+            <div className="mcc-card mcc-stat-card mcc-stat-card-highlight">
+              <div className="mcc-stat-label">{isEn ? 'TOTAL LITERS' : 'YOSE HAMWE (L)'}</div>
+              <div className="mcc-stat-value">{formatLiters(sumTotalL)}</div>
+            </div>
           </div>
-        ) : (
-          <div className="mcc-table-wrapper">
-            <table className="mcc-table">
-              <thead>
-                <tr>
-                  <th>No</th>
-                  <th>{isEn ? 'Date' : 'Itariki'}</th>
-                  <th>{isEn ? 'Collector' : 'Umucunda'}</th>
-                  {isModeB && <th>{isEn ? 'Farmer' : 'Umworozi'}</th>}
-                  <th>{isEn ? 'Morning' : 'Igitondo'}</th>
-                  <th>{isEn ? 'Evening' : 'Umugoroba'}</th>
-                  <th>{isEn ? 'Total (L)' : 'Litiro (L)'}</th>
-                  <th>{isEn ? 'Rate' : 'Igiciro'}</th>
-                  <th>{isEn ? 'Gross (RWF)' : 'Mbisi'}</th>
-                  <th>{isEn ? 'Deductions' : 'Ibyakuweho'}</th>
-                  <th>{isEn ? 'Net (RWF)' : 'Ayishyurwa'}</th>
-                  <th>{isEn ? 'Status' : 'Imiterere'}</th>
-                  <th style={{ textAlign: 'right' }}>{isEn ? 'Actions' : 'Ibikorwa'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {records.map((r, idx) => (
-                  <tr key={r.id} className={r.status === 'voided' ? 'mcc-row-voided' : ''}>
-                    <td>{idx + 1}</td>
-                    <td>{r.recordDate}</td>
-                    <td className="mcc-td-bold">{r.collectorName} ({r.collectorCode})</td>
-                    {isModeB && <td>{r.farmerName || '—'}</td>}
-                    <td>{formatLiters(r.morningLiters)}</td>
-                    <td>{formatLiters(r.eveningLiters)}</td>
-                    <td className="mcc-td-bold">{formatLiters(r.totalLiters)}</td>
-                    <td>{formatRwf(r.pricePerLiter + r.additionalRate)}</td>
-                    <td>{formatRwf(r.grossAmount)}</td>
-                    <td className="mcc-text-warning">{formatRwf(r.deductionsAmount)}</td>
-                    <td className="mcc-td-bold mcc-text-primary">{formatRwf(r.netAmount)}</td>
-                    <td>
+
+          <div className="mcc-card">
+            {loadError ? (
+              <div className="mcc-alert-danger" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <span>{loadError}</span>
+                <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadData}>
+                  {isEn ? 'Retry' : 'Ongera ugerageze'}
+                </button>
+              </div>
+            ) : loading ? (
+              <div className="mcc-loading">{isEn ? 'Loading milk records...' : 'Turimo gushaka amata...'}</div>
+            ) : records.length === 0 ? (
+              <div className="mcc-empty-state">
+                <p>{isEn ? 'No collector milk records found for this date/range.' : "Nta mata y'abacunda yabonetse kuri iyi tariki."}</p>
+                <button type="button" className="mcc-btn mcc-btn-primary" onClick={openRecordModal}>
+                  {isEn ? 'Record Collector Delivery' : 'Injiza Amata Ubu'}
+                </button>
+              </div>
+            ) : (
+              <>
+              <div className="mcc-table-wrapper mcc-desktop-only">
+                <table className="mcc-table">
+                  <thead>
+                    <tr>
+                      <th>No</th>
+                      <th>{isEn ? 'Date' : 'Itariki'}</th>
+                      <th>{isEn ? 'Collector' : 'Umucunda'}</th>
+                      <th>{isEn ? 'Morning' : 'Igitondo'}</th>
+                      <th>{isEn ? 'Evening' : 'Umugoroba'}</th>
+                      <th>{isEn ? 'Total (L)' : 'Litiro (L)'}</th>
+                      <th>{isEn ? 'Rate' : 'Igiciro'}</th>
+                      <th>{isEn ? 'Gross (RWF)' : 'Mbisi'}</th>
+                      <th>{isEn ? 'Deductions' : 'Ibyakuweho'}</th>
+                      <th>{isEn ? 'Net (RWF)' : 'Ayishyurwa'}</th>
+                      <th>{isEn ? 'Status' : 'Imiterere'}</th>
+                      <th style={{ textAlign: 'right' }}>{isEn ? 'Actions' : 'Ibikorwa'}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {records.map((r, idx) => (
+                      <tr key={r.id} className={r.status === 'voided' ? 'mcc-row-voided' : ''}>
+                        <td>{idx + 1}</td>
+                        <td>{r.recordDate}</td>
+                        <td className="mcc-td-bold">{r.collectorName} ({r.collectorCode})</td>
+                        <td>{formatLiters(r.morningLiters)}</td>
+                        <td>{formatLiters(r.eveningLiters)}</td>
+                        <td className="mcc-td-bold">{formatLiters(r.totalLiters)}</td>
+                        <td>{formatRwf(r.pricePerLiter + r.additionalRate)}</td>
+                        <td>{formatRwf(r.grossAmount)}</td>
+                        <td className="mcc-text-warning">{formatRwf(r.deductionsAmount)}</td>
+                        <td className="mcc-td-bold mcc-text-primary">{formatRwf(r.netAmount)}</td>
+                        <td>
+                          <span className={`mcc-badge ${r.status === 'valid' ? 'mcc-badge-success' : 'mcc-badge-danger'}`}>
+                            {r.status === 'valid' ? (isEn ? 'Valid' : 'Yemejwe') : (isEn ? 'Voided' : 'Yateshejwe')}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {r.status === 'valid' && (
+                            <div className="mcc-btn-group" style={{ justifyContent: 'flex-end' }}>
+                              <button
+                                type="button"
+                                className="mcc-btn mcc-btn-xs mcc-btn-secondary"
+                                onClick={() => openEditModal(r)}
+                              >
+                                {isEn ? 'Edit' : 'Kosora'}
+                              </button>
+                              <button
+                                type="button"
+                                className="mcc-btn mcc-btn-xs mcc-btn-danger"
+                                onClick={() => {
+                                  setVoidRecordId(r.id);
+                                  setVoidReason('');
+                                  setVoidError('');
+                                }}
+                              >
+                                {isEn ? 'Void' : 'Tesha agaciro'}
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="mcc-table-total-row">
+                      <td colSpan={3}>{isEn ? 'TOTALS' : 'IGITERANYO CYOSE'}</td>
+                      <td>{formatLiters(sumMorning)}</td>
+                      <td>{formatLiters(sumEvening)}</td>
+                      <td>{formatLiters(sumTotalL)}</td>
+                      <td>—</td>
+                      <td>{formatRwf(sumGross)}</td>
+                      <td>—</td>
+                      <td>{formatRwf(sumNet)}</td>
+                      <td colSpan={2} />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <div className="mcc-mobile-cards">
+                {records.map((r) => (
+                  <article key={`m-${r.id}`} className={`mcc-mobile-card${r.status === 'voided' ? ' mcc-row-voided' : ''}`}>
+                    <div className="mcc-mobile-card-head">
+                      <div>
+                        <span className="mcc-code-pill">{r.collectorCode || 'COL'}</span>
+                        <h3 className="mcc-mobile-card-title">{r.collectorName}</h3>
+                        <span className="mcc-mobile-card-sub">{r.recordDate}</span>
+                      </div>
                       <span className={`mcc-badge ${r.status === 'valid' ? 'mcc-badge-success' : 'mcc-badge-danger'}`}>
                         {r.status === 'valid' ? (isEn ? 'Valid' : 'Yemejwe') : (isEn ? 'Voided' : 'Yateshejwe')}
                       </span>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      {r.status === 'valid' && (
-                        <div className="mcc-btn-group" style={{ justifyContent: 'flex-end' }}>
-                          <button
-                            type="button"
-                            className="mcc-btn mcc-btn-xs mcc-btn-secondary"
-                            onClick={() => openEditModal(r)}
-                          >
-                            {isEn ? 'Edit' : 'Kosora'}
-                          </button>
-                          <button
-                            type="button"
-                            className="mcc-btn mcc-btn-xs mcc-btn-danger"
-                            onClick={() => {
-                              setVoidRecordId(r.id);
-                              setVoidReason('');
-                            }}
-                          >
-                            {isEn ? 'Void' : 'Tesha agaciro'}
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
+                    </div>
+                    <dl className="mcc-mobile-card-dl">
+                      <div><dt>{isEn ? 'Morning' : 'Igitondo'}</dt><dd>{formatLiters(r.morningLiters)}</dd></div>
+                      <div><dt>{isEn ? 'Evening' : 'Umugoroba'}</dt><dd>{formatLiters(r.eveningLiters)}</dd></div>
+                      <div><dt>{isEn ? 'Total' : 'Yose (L)'}</dt><dd><strong>{formatLiters(r.totalLiters)}</strong></dd></div>
+                      <div><dt>{isEn ? 'Gross' : 'Mbisi'}</dt><dd>{formatRwf(r.grossAmount)}</dd></div>
+                      <div><dt>{isEn ? 'Deductions' : 'Ibyakuweho'}</dt><dd className="mcc-text-warning">{formatRwf(r.deductionsAmount)}</dd></div>
+                      <div><dt>{isEn ? 'Net' : 'Ayishyurwa'}</dt><dd className="mcc-text-primary"><strong>{formatRwf(r.netAmount)}</strong></dd></div>
+                    </dl>
+                    {r.status === 'valid' && (
+                      <div className="mcc-mobile-card-actions">
+                        <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={() => openEditModal(r)}>
+                          {isEn ? 'Edit' : 'Kosora'}
+                        </button>
+                        <button
+                          type="button"
+                          className="mcc-btn mcc-btn-xs mcc-btn-danger"
+                          onClick={() => {
+                            setVoidRecordId(r.id);
+                            setVoidReason('');
+                            setVoidError('');
+                          }}
+                        >
+                          {isEn ? 'Void' : 'Tesha agaciro'}
+                        </button>
+                      </div>
+                    )}
+                  </article>
                 ))}
-              </tbody>
-              <tfoot>
-                <tr className="mcc-table-total-row">
-                  <td colSpan={isModeB ? 4 : 3}>{isEn ? 'TOTALS' : 'IGITERANYO CYOSE'}</td>
-                  <td>{formatLiters(sumMorning)}</td>
-                  <td>{formatLiters(sumEvening)}</td>
-                  <td>{formatLiters(sumTotalL)}</td>
-                  <td>—</td>
-                  <td>{formatRwf(sumGross)}</td>
-                  <td>—</td>
-                  <td>{formatRwf(sumNet)}</td>
-                  <td colSpan={2} />
-                </tr>
-              </tfoot>
-            </table>
+              </div>
+              </>
+            )}
           </div>
-        )}
-      </div>
-      </>
+        </>
       )}
 
-      {/* Modal: Record / Edit Milk */}
+      {/* Modal: Record / Edit Collector Milk */}
       {isModalOpen && (
         <div className="mcc-modal-backdrop" onClick={() => setIsModalOpen(false)}>
           <div className="mcc-modal" onClick={(e) => e.stopPropagation()}>
             <div className="mcc-modal-header">
-              <h2>{editingRecord ? (isEn ? 'Edit Milk Record' : 'Kosora Amata Yanditse') : (isEn ? 'Record Daily Milk Delivery' : 'Injiza Amata mu Gitabo')}</h2>
-              <button type="button" className="mcc-modal-close" onClick={() => setIsModalOpen(false)}>×</button>
+              <h2>{editingRecord ? (isEn ? 'Edit Collector Milk' : 'Kosora Amata Yanditse') : (isEn ? 'Record Collector Delivery' : 'Injiza Amata y’Umucunda')}</h2>
+              <button type="button" className="mcc-modal-close" onClick={() => setIsModalOpen(false)} aria-label={isEn ? 'Close' : 'Funga'}>×</button>
             </div>
             <form onSubmit={handleSubmit} className="mcc-form">
               {formError && <div className="mcc-alert-danger">{formError}</div>}
@@ -509,7 +552,7 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                     className="mcc-input"
                     required
                     value={formDate}
-                    onChange={(e) => setFormDate(e.target.value)}
+                    onChange={(e) => { setFormDate(e.target.value); setDuplicateConfirmed(false); }}
                   />
                 </div>
                 <div className="mcc-form-field">
@@ -518,7 +561,7 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                     className="mcc-select"
                     required
                     value={formCollectorId}
-                    onChange={(e) => setFormCollectorId(e.target.value)}
+                    onChange={(e) => { setFormCollectorId(e.target.value); setDuplicateConfirmed(false); }}
                   >
                     <option value="">{isEn ? 'Select Collector' : 'Hitamo Umucunda'}</option>
                     {collectors.map((c) => (
@@ -527,24 +570,6 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                   </select>
                 </div>
               </div>
-
-              {isModeB && (
-                <div className="mcc-form-row">
-                  <div className="mcc-form-field">
-                    <label className="mcc-label">{isEn ? 'Farmer (Optional)' : 'Umworozi (Bihari)'}</label>
-                    <select
-                      className="mcc-select"
-                      value={formFarmerId}
-                      onChange={(e) => setFormFarmerId(e.target.value)}
-                    >
-                      <option value="">{isEn ? '-- None / Direct Collector --' : '-- Ntawe / Byinjire ku mucunda ubwe --'}</option>
-                      {eligibleModalFarmers.map((f) => (
-                        <option key={f.id} value={f.id}>{f.name} ({f.farmerCode})</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
 
               <div className="mcc-form-row">
                 <div className="mcc-form-field">
@@ -582,7 +607,7 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                   />
                 </div>
                 <div className="mcc-form-field">
-                  <label className="mcc-label">{isEn ? 'Additional Rate (RWF/L)' : 'Umugabane Wiyongeraho (RWF/L)'}</label>
+                  <label className="mcc-label">{isEn ? 'Additional Rate (RWF/L)' : 'Inyongera (RWF/L)'}</label>
                   <input
                     type="number"
                     className="mcc-input"
@@ -631,7 +656,6 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                 </div>
               )}
 
-              {/* Calculated Summary Box */}
               <div className="mcc-calc-box">
                 <div className="mcc-calc-row">
                   <span>{isEn ? 'Total Liters:' : 'Litiro zose:'}</span>
@@ -660,7 +684,11 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
                   className="mcc-btn mcc-btn-primary"
                   disabled={submitting}
                 >
-                  {submitting ? (isEn ? 'Saving...' : 'Biri kubikwa...') : (isEn ? 'Save Milk Entry' : 'Bika Amata')}
+                  {submitting
+                    ? (isEn ? 'Saving...' : 'Biri kubikwa...')
+                    : duplicateConfirmed
+                      ? (isEn ? 'Confirm & Save Duplicate' : 'Emeza Ubikwe')
+                      : (isEn ? 'Save Milk Entry' : 'Bika Amata')}
                 </button>
               </div>
             </form>
@@ -674,13 +702,14 @@ export default function MCCMilk({ settings, onNavigateTab, lang }: MCCMilkProps)
           <div className="mcc-modal" onClick={(e) => e.stopPropagation()}>
             <div className="mcc-modal-header">
               <h2>{isEn ? 'Void Milk Record' : 'Tesha Agaciro Amata Yanditswe'}</h2>
-              <button type="button" className="mcc-modal-close" onClick={() => setVoidRecordId(null)}>×</button>
+              <button type="button" className="mcc-modal-close" onClick={() => setVoidRecordId(null)} aria-label={isEn ? 'Close' : 'Funga'}>×</button>
             </div>
             <form onSubmit={handleVoid} className="mcc-form">
+              {voidError && <div className="mcc-alert-danger">{voidError}</div>}
               <p className="mcc-text-muted">
                 {isEn
                   ? 'Voiding this entry will zero out its volume and financial contribution while retaining an auditable log entry.'
-                  : 'Gutesha agaciro aya mata bizatuma adaharurwa mu bwishyu ariko bibikwe mu nyandiko y\'ubugenzuzi.'}
+                  : "Gutesha agaciro aya mata bizatuma adaharurwa mu bwishyu ariko bibikwe mu nyandiko y'ubugenzuzi."}
               </p>
               <div className="mcc-form-field">
                 <label className="mcc-label">{isEn ? 'Reason for voiding *' : 'Impamvu yo gutesha agaciro *'}</label>

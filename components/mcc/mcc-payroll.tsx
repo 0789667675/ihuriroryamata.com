@@ -23,8 +23,11 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState('');
 
-  // Approve Modal State
+  // Approve & Load Error State
   const [approving, setApproving] = useState(false);
+  const [confirmApproveOpen, setConfirmApproveOpen] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const isEn = lang === 'en';
   const isModeB = settings?.farmerAccountingEnabled || settings?.accountingMode === 'MODE_B';
@@ -32,13 +35,17 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
   const loadPayroll = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const res = await fetch(`/api/mcc/ukwezi?year=${year}&month=${month}&periodType=${periodType}`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setSummary(data);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load payroll summary.' : 'Ntibyakunze gushaka payroll.'));
       }
-    } catch (err) {
+      const data = await res.json();
+      setSummary(data);
+    } catch (err: any) {
       console.error('Failed to load payroll summary:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to load payroll summary.' : 'Ntibyakunze gushaka payroll.'));
     } finally {
       setLoading(false);
     }
@@ -49,13 +56,9 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
   }, [year, month, periodType]);
 
   const handleApprove = async () => {
-    if (!confirm(isEn
-      ? 'Are you sure you want to approve this payroll? Historical values will be locked and frozen for official records.'
-      : 'Uremeza ko wemeje iyi payroll? Imibare y\'amateka izabikwa burundu ntishobore guhinduka.')) {
-      return;
-    }
     try {
       setApproving(true);
+      setActionError('');
       const res = await fetch(`/api/mcc/ukwezi/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -69,11 +72,12 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Failed to approve period.');
+        throw new Error(err.message || (isEn ? 'Failed to approve period.' : 'Ntibyakunze kwemeza iyi payroll.'));
       }
+      setConfirmApproveOpen(false);
       loadPayroll();
     } catch (err: any) {
-      alert(err.message || 'Error approving period.');
+      setActionError(err?.message || (isEn ? 'Error approving period.' : 'Habaye ikibazo mu kwemeza payroll.'));
     } finally {
       setApproving(false);
     }
@@ -189,14 +193,14 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
             </p>
           </div>
           <div className="mcc-hero-actions">
-            {!isApproved && (
+            {!isApproved && !confirmApproveOpen && (
               <button
                 type="button"
                 className="mcc-btn mcc-btn-success"
                 disabled={approving || collectorsList.length === 0}
-                onClick={handleApprove}
+                onClick={() => { setActionError(''); setConfirmApproveOpen(true); }}
               >
-                {approving ? (isEn ? 'Approving...' : 'Biri kwemezwa...') : (isEn ? '✓ Approve Payroll' : '✓ Emeza Payroll')}
+                {approving ? (isEn ? 'Approving...' : 'Biri kwemezwa...') : (isEn ? 'Approve Payroll' : 'Emeza Payroll')}
               </button>
             )}
             <button
@@ -204,17 +208,44 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
               className="mcc-btn mcc-btn-primary"
               onClick={downloadConsolidatedPdf}
             >
-              {isEn ? '📄 Payroll PDF' : '📄 Payroll (PDF)'}
+              {isEn ? 'Payroll PDF' : 'Payroll (PDF)'}
             </button>
             <button
               type="button"
               className="mcc-btn mcc-btn-secondary"
               onClick={downloadConsolidatedExcel}
             >
-              {isEn ? '📊 Payroll Excel' : '📊 Payroll (Excel)'}
+              {isEn ? 'Payroll Excel' : 'Payroll (Excel)'}
             </button>
           </div>
         </div>
+
+        {confirmApproveOpen && (
+          <div className="mcc-alert-info" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>
+              {isEn
+                ? 'Confirm payroll approval? Period figures will be locked and frozen for official records.'
+                : "Uremeza ko wemeje iyi payroll? Imibare y'amateka izabikwa burundu ntishobore guhinduka."}
+            </span>
+            <div className="mcc-btn-group">
+              <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-success" disabled={approving} onClick={handleApprove}>
+                {approving ? (isEn ? 'Approving...' : 'Biri kwemezwa...') : (isEn ? 'Confirm Approval' : 'Emeza Burundu')}
+              </button>
+              <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" disabled={approving} onClick={() => setConfirmApproveOpen(false)}>
+                {isEn ? 'Cancel' : 'Hagarika'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(loadError || actionError) && (
+          <div className="mcc-alert-danger" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{actionError || loadError}</span>
+            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadPayroll}>
+              {isEn ? 'Retry' : 'Ongera ugerageze'}
+            </button>
+          </div>
+        )}
 
         {/* Period Selector */}
         <div className="mcc-toolbar-row">

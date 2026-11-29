@@ -331,7 +331,7 @@ export function DeductionView({
   const applyBatch = async () => {
     if (!selectedConfiguration || batchBusy) return;
     const farmerIds = retryFailedOnly
-      ? batchResult?.failures.map((f) => f.farmerId).filter(Boolean)
+      ? (batchResult?.failures.map((f) => f.farmerId).filter(Boolean) ?? [])
       : batchMode === 'all'
         ? []
         : selectedFarmerIds;
@@ -350,7 +350,7 @@ export function DeductionView({
       if (batchMode === 'selected') {
         setSelectedFarmerIds(result.failures.map((failure) => failure.farmerId));
       }
-      if (!result.failures.length && !result.skipped.length) setBatchOpen(false);
+      if (!result.failures.length && !result.skipped) setBatchOpen(false);
     } catch (error) {
       setBatchError(error instanceof Error ? error.message : 'Failed to apply deduction batch.');
     } finally {

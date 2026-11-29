@@ -15,24 +15,29 @@ export default function MCCDashboard({ settings, onNavigateTab, lang }: MCCDashb
   const [periodType, setPeriodType] = useState<'first-half' | 'second-half'>('first-half');
   const [summary, setSummary] = useState<any>(null);
   const [recentMilk, setRecentMilk] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState('');
 
   const isEn = lang === 'en';
 
   const loadData = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const res = await fetch(`/api/mcc/ukwezi?year=${year}&month=${month}&periodType=${periodType}`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setSummary(data);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load MCC summary.' : 'Ntibyakunze gushaka incamake ya MCC.'));
       }
+      const data = await res.json();
+      setSummary(data);
       const milkRes = await fetch(`/api/mcc/milk`, { credentials: 'include' });
       if (milkRes.ok) {
         const milkData = await milkRes.json();
-        setRecentMilk(Array.isArray(milkData) ? milkData.slice(0, 8) : []);
+        setRecentMilk(Array.isArray(milkData) ? milkData.filter((r: any) => !r.mccFarmerId).slice(0, 8) : []);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load MCC dashboard data:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to load MCC summary.' : 'Ntibyakunze gushaka incamake ya MCC.'));
     } finally {
       setLoading(false);
     }
@@ -126,6 +131,15 @@ export default function MCCDashboard({ settings, onNavigateTab, lang }: MCCDashb
             </span>
           </div>
         </div>
+
+        {loadError && (
+          <div className="mcc-alert-danger" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{loadError}</span>
+            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadData}>
+              {isEn ? 'Retry' : 'Ongera ugerageze'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* KPI Cards Grid */}

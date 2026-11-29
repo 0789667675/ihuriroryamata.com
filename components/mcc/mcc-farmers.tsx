@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MCCFarmer, MCCCollector, MCCOrgSettings, formatLiters } from './mcc-types';
+import { MCCFarmer, MCCCollector, MCCOrgSettings, formatLiters, formatRwf } from './mcc-types';
 import MCCBulkImportModal from './mcc-bulk-import-modal';
 
 interface MCCFarmersProps {
@@ -32,6 +32,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
   const [formAccountNumber, setFormAccountNumber] = useState('');
   const [formStatus, setFormStatus] = useState<'active' | 'inactive'>('active');
   const [formError, setFormError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const isEn = lang === 'en';
@@ -40,6 +41,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
   const loadData = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       // Load collectors for dropdown
       const colRes = await fetch(`/api/mcc/collectors`, { credentials: 'include' });
       if (colRes.ok) {
@@ -53,13 +55,16 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
       if (collectorFilter) url += `&collectorId=${collectorFilter}`;
 
       const res = await fetch(url, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setFarmers(data.data || []);
-        setTotalCount(data.total || 0);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load farmers.' : 'Ntibyakunze gushaka aborozi.'));
       }
-    } catch (err) {
+      const data = await res.json();
+      setFarmers(data.data || []);
+      setTotalCount(data.total || 0);
+    } catch (err: any) {
       console.error('Failed to load farmers:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to load farmers.' : 'Ntibyakunze gushaka aborozi.'));
     } finally {
       setLoading(false);
     }
@@ -255,7 +260,14 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
       {/* Farmers Table */}
       {isFarmerAccountingActive && (
         <div className="mcc-card">
-          {loading ? (
+          {loadError ? (
+            <div className="mcc-alert-danger" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span>{loadError}</span>
+              <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadData}>
+                {isEn ? 'Retry' : 'Ongera ugerageze'}
+              </button>
+            </div>
+          ) : loading ? (
             <div className="mcc-loading">{isEn ? 'Loading farmers...' : 'Turimo gushaka aborozi...'}</div>
           ) : farmers.length === 0 ? (
             <div className="mcc-empty-state">
@@ -266,7 +278,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
             </div>
           ) : (
             <>
-              <div className="mcc-table-wrapper">
+              <div className="mcc-table-wrapper mcc-desktop-only">
                 <table className="mcc-table">
                   <thead>
                     <tr>
@@ -322,6 +334,35 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
                     ))}
                   </tbody>
                 </table>
+              </div>
+
+              <div className="mcc-mobile-cards">
+                {farmers.map((f) => (
+                  <article key={`m-${f.id}`} className="mcc-mobile-card">
+                    <div className="mcc-mobile-card-head">
+                      <div>
+                        <span className="mcc-code-pill">{f.farmerCode || 'FAR'}</span>
+                        <h3 className="mcc-mobile-card-title">{f.name}</h3>
+                        <span className="mcc-mobile-card-sub">{f.collectorName} ({f.collectorCode})</span>
+                      </div>
+                      <span className={`mcc-badge ${f.status === 'active' ? 'mcc-badge-success' : 'mcc-badge-danger'}`}>
+                        {f.status === 'active' ? (isEn ? 'Active' : 'Arakora') : (isEn ? 'Inactive' : 'Hagaritswe')}
+                      </span>
+                    </div>
+                    <dl className="mcc-mobile-card-dl">
+                      <div><dt>{isEn ? 'Phone' : 'Telefoni'}</dt><dd>{f.phone || '—'}</dd></div>
+                      <div><dt>{isEn ? 'National ID' : 'Indangamuntu'}</dt><dd>{f.nationalId || '—'}</dd></div>
+                      <div><dt>{isEn ? 'Bank & Account' : 'Banki na Konti'}</dt><dd>{f.bankName || 'BK'} · {f.accountNumber || '—'}</dd></div>
+                      <div><dt>{isEn ? 'Total Milk' : 'Amata (L)'}</dt><dd><strong>{formatLiters(f.totalLiters)}</strong></dd></div>
+                      <div><dt>Ejoheza (50 RWF/L)</dt><dd style={{ color: '#105a78', fontWeight: 700 }}>{formatRwf((Number(f.totalLiters) || 0) * 50)}</dd></div>
+                    </dl>
+                    <div className="mcc-mobile-card-actions">
+                      <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={() => openEditModal(f)}>
+                        {isEn ? 'Edit Farmer' : 'Hindura Umworozi'}
+                      </button>
+                    </div>
+                  </article>
+                ))}
               </div>
 
               {/* Pagination */}

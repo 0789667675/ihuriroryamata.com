@@ -6102,3 +6102,47 @@ input[type="submit"] {
     max-height: calc(100dvh - 80px - env(safe-area-inset-bottom));
   }
 }
+
+.audit-details-cell {
+  max-width: 320px;
+  font-size: var(--text-xs);
+  color: var(--text-note);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+@media (max-width: 780px) {
+  .floating-action-dock {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    transform: none;
+    max-width: calc(100vw - 24px);
+    width: auto;
+    border-radius: 16px;
+    padding: 10px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    animation: toastSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .dock-actions {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .dock-actions .button {
+    flex: 1 1 110px;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .undo-toast {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    max-width: calc(100vw - 24px);
+  }
+}

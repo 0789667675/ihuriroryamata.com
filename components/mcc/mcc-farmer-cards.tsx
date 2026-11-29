@@ -14,6 +14,7 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
   const [selectedCollector, setSelectedCollector] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   // Period for statement generation
   const now = new Date();
@@ -27,6 +28,7 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
   const loadData = async () => {
     try {
       setLoading(true);
+      setErrorMsg('');
       const cRes = await fetch(`/api/mcc/collectors`, { credentials: 'include' });
       if (cRes.ok) {
         const cData = await cRes.json();
@@ -36,12 +38,15 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
       let url = `/api/mcc/farmers?limit=200&search=${encodeURIComponent(search)}`;
       if (selectedCollector) url += `&collectorId=${selectedCollector}`;
       const fRes = await fetch(url, { credentials: 'include' });
-      if (fRes.ok) {
-        const fData = await fRes.json();
-        setFarmers(fData.data || []);
+      if (!fRes.ok) {
+        const err = await fRes.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load farmer cards.' : "Ntibyakunze gushaka ifishi z'aborozi."));
       }
-    } catch (err) {
+      const fData = await fRes.json();
+      setFarmers(fData.data || []);
+    } catch (err: any) {
       console.error('Failed to load farmer cards data:', err);
+      setErrorMsg(err?.message || (isEn ? 'Failed to load farmer cards.' : "Ntibyakunze gushaka ifishi z'aborozi."));
     } finally {
       setLoading(false);
     }
@@ -53,17 +58,19 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
 
   const downloadGroupedPdf = () => {
     if (!selectedCollector) {
-      alert(isEn ? 'Please select a collector to generate the grouped statement.' : 'Hitamo umucunda ushaka gusohorera ifishi y\'aborozi be.');
+      setErrorMsg(isEn ? 'Please select a collector to generate the grouped statement.' : 'Hitamo umucunda ushaka gusohorera ifishi y\'aborozi be.');
       return;
     }
+    setErrorMsg('');
     window.open(`/api/mcc/pdf?documentType=collector_grouped_farmer_statement&collectorId=${selectedCollector}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
   };
 
   const downloadGroupedExcel = () => {
     if (!selectedCollector) {
-      alert(isEn ? 'Please select a collector to generate the grouped Excel statement.' : 'Hitamo umucunda ushaka gusohorera ifishi ya Excel y\'aborozi be.');
+      setErrorMsg(isEn ? 'Please select a collector to generate the grouped Excel statement.' : 'Hitamo umucunda ushaka gusohorera ifishi ya Excel y\'aborozi be.');
       return;
     }
+    setErrorMsg('');
     window.open(`/api/mcc/excel?documentType=collector_grouped_farmer_statement&collectorId=${selectedCollector}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
   };
 
@@ -197,6 +204,14 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
 
       {/* Farmer Cards Grid */}
       <div className="mcc-card">
+        {errorMsg ? (
+          <div className="mcc-alert-danger" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+            <span>{errorMsg}</span>
+            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadData}>
+              {isEn ? 'Retry' : 'Ongera ugerageze'}
+            </button>
+          </div>
+        ) : null}
         {loading ? (
           <div className="mcc-loading">{isEn ? 'Loading farmer statements...' : 'Turimo gushaka ifishi z\'aborozi...'}</div>
         ) : farmers.length === 0 ? (

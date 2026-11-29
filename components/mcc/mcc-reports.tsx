@@ -42,27 +42,31 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
   // Feedback and download status
   const [downloadingDoc, setDownloadingDoc] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState('');
 
   // 1. Fetch Consolidated Summary Data whenever periodType, year, or month changes
   const loadSummaryData = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const res = await fetch(`/api/mcc/reports?periodType=${periodType}&year=${year}&month=${month}`, {
         credentials: 'include',
       });
-      if (res.ok) {
-        const data = await res.json();
-        setSummaryData(data);
-        // Default selected collector if none chosen or invalid
-        const collectors = data?.collectors || [];
-        if (collectors.length > 0) {
-          if (!selectedCollectorId || !collectors.some((c: any) => c.collectorId === selectedCollectorId)) {
-            setSelectedCollectorId(collectors[0].collectorId);
-          }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || (isEn ? 'Failed to load MCC reports.' : 'Ntibyakunze gushaka raporo za MCC.'));
+      }
+      const data = await res.json();
+      setSummaryData(data);
+      const collectors = data?.collectors || [];
+      if (collectors.length > 0) {
+        if (!selectedCollectorId || !collectors.some((c: any) => c.collectorId === selectedCollectorId)) {
+          setSelectedCollectorId(collectors[0].collectorId);
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load MCC reports data:', err);
+      setLoadError(err?.message || (isEn ? 'Failed to load MCC reports.' : 'Ntibyakunze gushaka raporo za MCC.'));
     } finally {
       setLoading(false);
     }
@@ -263,6 +267,15 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
             </div>
           )}
         </div>
+
+        {loadError && (
+          <div className="mcc-alert-danger" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{loadError}</span>
+            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadSummaryData}>
+              {isEn ? 'Retry' : 'Ongera ugerageze'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. Compact 6-Stat Overview Row (Always accessible, concise summary) */}
