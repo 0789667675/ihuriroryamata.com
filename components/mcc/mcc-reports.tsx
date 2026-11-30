@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
+import { downloadReportFile } from '@/lib/utils/safe-download';
 
 interface MCCReportsProps {
   settings?: MCCOrgSettings | null;
@@ -42,6 +43,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
   // Feedback and download status
   const [downloadingDoc, setDownloadingDoc] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState('');
   const [loadError, setLoadError] = useState('');
 
   // 1. Fetch Consolidated Summary Data whenever periodType, year, or month changes
@@ -104,45 +106,84 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
     }
   }, [selectedCollectorId, periodType, year, month]);
 
-  // Document download handlers with visible progress feedback
-  const triggerDownload = (url: string, label: string) => {
-    setDownloadingDoc(label);
-    setStatusMessage(
-      isEn
-        ? `Preparing official document (${label}). Please wait...`
-        : `Dosiye yemejwe (${label}) iri gutegurwa. Tegereza gato...`
-    );
-
-    const win = window.open(url, '_blank');
-    setTimeout(() => {
-      setDownloadingDoc(null);
-      setStatusMessage(
-        isEn
-          ? `Document generation completed for ${label}.`
-          : `Gukuramo ${label} byarangiye neza.`
-      );
-      setTimeout(() => setStatusMessage(null), 4000);
-    }, 1500);
+  // Document download handlers with safe non-overwriting filenames and progress feedback
+  const triggerDownload = async (
+    url: string,
+    label: string,
+    expectedType: 'pdf' | 'excel',
+    fallbackFilename: string,
+  ) => {
+    await downloadReportFile({
+      url,
+      key: `${expectedType}:${url}`,
+      fallbackFilename,
+      expectedType,
+      lang: currentLang,
+      onStart: () => {
+        setDownloadingDoc(label);
+        setDownloadError('');
+        setStatusMessage(
+          isEn
+            ? `Preparing official document (${label}). Please wait...`
+            : `Dosiye yemejwe (${label}) iri gutegurwa. Tegereza gato...`
+        );
+      },
+      onSuccess: (filename) => {
+        setStatusMessage(
+          isEn
+            ? `Document downloaded safely as ${filename}.`
+            : `Dosiye yabitswe neza nka ${filename}.`
+        );
+        window.setTimeout(() => setStatusMessage(null), 5000);
+      },
+      onError: (msg) => {
+        setStatusMessage(null);
+        setDownloadError(msg);
+      },
+      onFinally: () => {
+        setDownloadingDoc(null);
+      },
+    });
   };
 
   const downloadIndividualPdf = (colId: number) => {
     const url = `/api/mcc/pdf?documentType=individual_collector_report&periodType=${periodType}&year=${year}&month=${month}&collectorId=${colId}`;
-    triggerDownload(url, isEn ? 'Individual Collector PDF' : 'Raporo y\'Umucunda (PDF)');
+    void triggerDownload(
+      url,
+      isEn ? 'Individual Collector PDF' : 'Raporo y\'Umucunda (PDF)',
+      'pdf',
+      `Ukwezi-Collector-${colId}-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const downloadIndividualExcel = (colId: number) => {
     const url = `/api/mcc/excel?documentType=individual_collector_report&periodType=${periodType}&year=${year}&month=${month}&collectorId=${colId}`;
-    triggerDownload(url, isEn ? 'Individual Collector Excel' : 'Raporo y\'Umucunda (Excel)');
+    void triggerDownload(
+      url,
+      isEn ? 'Individual Collector Excel' : 'Raporo y\'Umucunda (Excel)',
+      'excel',
+      `Ukwezi-Collector-${colId}-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   const downloadOverallPdf = () => {
     const url = `/api/mcc/pdf?documentType=overall_collectors_report&periodType=${periodType}&year=${year}&month=${month}`;
-    triggerDownload(url, isEn ? 'Overall MCC Consolidated PDF' : 'Raporo Rusange y\'Ikigo (PDF)');
+    void triggerDownload(
+      url,
+      isEn ? 'Overall MCC Consolidated PDF' : 'Raporo Rusange y\'Ikigo (PDF)',
+      'pdf',
+      `MCC-Overall-Ukwezi-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const downloadOverallExcel = () => {
     const url = `/api/mcc/excel?documentType=overall_collectors_report&periodType=${periodType}&year=${year}&month=${month}`;
-    triggerDownload(url, isEn ? 'Overall MCC Consolidated Excel' : 'Raporo Rusange y\'Ikigo (Excel)');
+    void triggerDownload(
+      url,
+      isEn ? 'Overall MCC Consolidated Excel' : 'Raporo Rusange y\'Ikigo (Excel)',
+      'excel',
+      `MCC-Overall-Ukwezi-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   // Collectors filtering
@@ -206,7 +247,9 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
               disabled={Boolean(downloadingDoc)}
               title={isEn ? 'Generate complete multi-page MCC consolidated PDF' : 'Gukuramo Raporo Rusange y\'Amapaji Menshi (PDF)'}
             >
-              📄 {isEn ? 'Overall Report (PDF)' : 'Raporo Rusange (PDF)'}
+              {downloadingDoc?.includes('Overall MCC Consolidated PDF') || downloadingDoc?.includes('Raporo Rusange y\'Ikigo (PDF)')
+                ? (isEn ? 'Preparing PDF...' : 'PDF irakorwa...')
+                : `📄 ${isEn ? 'Overall Report (PDF)' : 'Raporo Rusange (PDF)'}`}
             </button>
             <button
               type="button"
@@ -215,7 +258,9 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
               disabled={Boolean(downloadingDoc)}
               title={isEn ? 'Generate complete MCC multi-sheet Excel workbook' : 'Gukuramo Raporo Rusange y\'Imbonerahamwe (Excel)'}
             >
-              📊 {isEn ? 'Overall Workbook (Excel)' : 'Raporo Rusange (Excel)'}
+              {downloadingDoc?.includes('Overall MCC Consolidated Excel') || downloadingDoc?.includes('Raporo Rusange y\'Ikigo (Excel)')
+                ? (isEn ? 'Preparing Excel...' : 'Excel irakorwa...')
+                : `📊 ${isEn ? 'Overall Workbook (Excel)' : 'Raporo Rusange (Excel)'}`}
             </button>
           </div>
         </div>
@@ -268,11 +313,11 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
           )}
         </div>
 
-        {loadError && (
+        {(loadError || downloadError) && (
           <div className="mcc-alert-danger" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <span>{loadError}</span>
-            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={loadSummaryData}>
-              {isEn ? 'Retry' : 'Ongera ugerageze'}
+            <span>{downloadError || loadError}</span>
+            <button type="button" className="mcc-btn mcc-btn-xs mcc-btn-secondary" onClick={downloadError ? () => setDownloadError('') : loadSummaryData}>
+              {downloadError ? (isEn ? 'Dismiss' : 'Funga') : (isEn ? 'Retry' : 'Ongera ugerageze')}
             </button>
           </div>
         )}
@@ -419,7 +464,9 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
                     disabled={Boolean(downloadingDoc)}
                     title={isEn ? 'Download A4 Landscape Multi-Page PDF' : 'Kurohamo Raporo y\'Ukwezi (PDF)'}
                   >
-                    📄 {isEn ? 'Collector Report (PDF)' : 'Gukuramo PDF'}
+                    {downloadingDoc?.includes('Individual Collector PDF') || downloadingDoc?.includes('Raporo y\'Umucunda (PDF)')
+                      ? (isEn ? 'Preparing PDF...' : 'PDF irakorwa...')
+                      : `📄 ${isEn ? 'Collector Report (PDF)' : 'Gukuramo PDF'}`}
                   </button>
                   <button
                     type="button"
@@ -428,7 +475,9 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
                     disabled={Boolean(downloadingDoc)}
                     title={isEn ? 'Download Excel Workbook (Summary + Assigned Farmers)' : 'Kurohamo Imbonerahamwe (Excel)'}
                   >
-                    📊 {isEn ? 'Collector Workbook (Excel)' : 'Gukuramo Excel'}
+                    {downloadingDoc?.includes('Individual Collector Excel') || downloadingDoc?.includes('Raporo y\'Umucunda (Excel)')
+                      ? (isEn ? 'Preparing Excel...' : 'Excel irakorwa...')
+                      : `📊 ${isEn ? 'Collector Workbook (Excel)' : 'Gukuramo Excel'}`}
                   </button>
                 </div>
               </div>
@@ -790,6 +839,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
                                 type="button"
                                 className="mcc-btn mcc-btn-sm mcc-btn-secondary"
                                 style={{ padding: '2px 6px', fontSize: '11px' }}
+                                disabled={Boolean(downloadingDoc)}
                                 onClick={() => downloadIndividualPdf(col.collectorId)}
                                 title={isEn ? 'PDF Report' : 'Kurohamo PDF'}
                               >
@@ -799,6 +849,7 @@ export default function MCCReports({ settings, onNavigateTab, lang, language }: 
                                 type="button"
                                 className="mcc-btn mcc-btn-sm mcc-btn-secondary"
                                 style={{ padding: '2px 6px', fontSize: '11px' }}
+                                disabled={Boolean(downloadingDoc)}
                                 onClick={() => downloadIndividualExcel(col.collectorId)}
                                 title={isEn ? 'Excel Workbook' : 'Kurohamo Excel'}
                               >

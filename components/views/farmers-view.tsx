@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
+import { MotionScreen } from '@/components/ui/motion-primitives';
 import { WorkspacePageHeader } from '@/components/ui/workspace-page-header';
 import { getImportCopy } from '@/lib/i18n/import-copy';
 import { formatPublicCopy, type PublicCopyKey } from '@/lib/i18n/public-copy';
@@ -203,13 +204,18 @@ export function FarmersView({
   });
 
   return (
-    <div className="screen-grid farmers-view">
+    <MotionScreen className="screen-grid farmers-view collector-farmers-view">
       {showCenterSetup}
-      <section className="panel panel-wide farmers-directory">
+      <section className="panel panel-wide farmers-directory collector-directory-panel">
         <WorkspacePageHeader
           eyebrow={isDairy ? t('dashboardCenter') : t('directory')}
           title={t('navFarmers')}
           description={activeCenterName || undefined}
+          badge={farmerPage ? (
+            <span className="collector-context-badge">
+              {formatPublicCopy(language, 'farmersFound', 'Farmers found: {count}', { count: farmerPage.data.length })}
+            </span>
+          ) : undefined}
           primaryAction={
             <div className="workspace-header-actions">
               <button type="button" className="button button-primary small-button" onClick={onCreate} disabled={Boolean((isCollector || isDairy) && !selectedCenter)}><Plus size={15} aria-hidden="true" />{t('farmersAdd')}</button>
@@ -322,6 +328,6 @@ export function FarmersView({
           <div className="form-actions"><button type="button" className="button button-secondary" onClick={onCloseEdit}>{t('cancel')}</button><button className="button button-primary" disabled={busy}>{t('saveChanges')}</button></div>
         </form>
       </Modal> : null}
-    </div>
+    </MotionScreen>
   );
 }

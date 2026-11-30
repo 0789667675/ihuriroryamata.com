@@ -70,7 +70,7 @@ test.describe('MCC Reporting UX & Pagination Visual Inspection', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ user: collectionCenterUser }),
+        body: JSON.stringify({ ok: true, user: collectionCenterUser }),
       });
     });
 
@@ -80,13 +80,11 @@ test.describe('MCC Reporting UX & Pagination Visual Inspection', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          settings: {
-            accountingMode: 'MODE_B',
-            farmerAccountingEnabled: true,
-            baseMilkPrice: 400,
-            additionalRate: 0,
-            organizationName: 'Koperative Nyanza MCC',
-          },
+          accountingMode: 'MODE_B',
+          farmerAccountingEnabled: true,
+          baseMilkPrice: 400,
+          additionalRate: 0,
+          orgName: 'Koperative Nyanza MCC',
         }),
       });
     });
@@ -172,8 +170,9 @@ test.describe('MCC Reporting UX & Pagination Visual Inspection', () => {
       localStorage.setItem('lastMeaningfulActivity', String(Date.now()));
     });
 
-    // Navigate to application via /login which boots workspace for authenticated user
-    await page.goto('/login?tab=reports&flow=synthetic', { waitUntil: 'domcontentloaded' });
+    // Navigate to the authenticated workspace and open the MCC reports tab.
+    await page.goto('/dashboard?tab=reports', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /Raporo n'ibaruramari rusange|Reports|Raporo/i }).first().click();
 
     // Wait for the MCC Reports component to be visible
     const reportsHeading = page.locator('h1, h2, h3').filter({ hasText: /Raporo z'Ubwishyu bw'Ukwezi|MCC/i });
@@ -183,7 +182,7 @@ test.describe('MCC Reporting UX & Pagination Visual Inspection', () => {
     const periodTypeSelect = page.locator('select').first();
     await expect(periodTypeSelect).toBeVisible();
 
-    // Verify 6 KPI Cards are visible
+    // Verify the compact KPI cards are visible
     const kpiCards = page.locator('.mcc-stat-card');
     await expect(kpiCards).toHaveCount(6);
 
@@ -209,6 +208,16 @@ test.describe('MCC Reporting UX & Pagination Visual Inspection', () => {
     const excelBtn = page.locator('button').filter({ hasText: /Gukuramo Excel|Excel Workbook/i }).first();
     await expect(pdfBtn).toBeVisible();
     await expect(excelBtn).toBeVisible();
+    const visibleExportCounts = await page.evaluate(() => {
+      const visible = (buttons: NodeListOf<HTMLButtonElement>, pattern: RegExp) =>
+        Array.from(buttons).filter((button) => pattern.test(button.textContent || '') && getComputedStyle(button).display !== 'none').length;
+      return {
+        pdf: visible(document.querySelectorAll('button'), /Gukuramo PDF|PDF Report/i),
+        excel: visible(document.querySelectorAll('button'), /Gukuramo Excel|Excel Workbook/i),
+      };
+    });
+    expect(visibleExportCounts.pdf).toBe(1);
+    expect(visibleExportCounts.excel).toBe(1);
 
     // Verify Assigned Farmers Table & Pagination
     const farmerRows = page.locator('.mcc-table tbody tr');

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Check, ChevronDown, CircleDollarSign, Eye, Pencil, Plus, Search, Settings2, Users, X } from 'lucide-react';
 import { Modal } from '../ui/modal';
+import { MotionCard, MotionScreen, MotionStagger } from '../ui/motion-primitives';
 import { WorkspacePageHeader } from '../ui/workspace-page-header';
 import { getAccountingDate } from '@/lib/utils/accounting-period';
 import { getHalfMonthDateRange, getMonthDateRange } from '@/lib/utils/accounting-period';
@@ -462,12 +463,17 @@ export function DeductionView({
   });
 
   return (
-    <div className="screen-grid deductions-view">
+    <MotionScreen className="screen-grid deductions-view collector-deductions-view">
       <section className="panel panel-wide deduction-ledger-panel">
         <WorkspacePageHeader
           eyebrow={t('dashboardAccounting')}
           title={t('deductionControlCenter')}
           description={`${formatDate(periodStart)} – ${formatDate(periodEnd)}`}
+          badge={ledgerSummary ? (
+            <span className="collector-context-badge">
+              {ledgerSummary.farmersWithDeductions}/{ledgerSummary.farmersListed}
+            </span>
+          ) : undefined}
           primaryAction={(
             <div className="workspace-header-actions">
               <button type="button" className="button button-secondary small-button" onClick={() => { void onLoadConfigurations(); startConfiguration(); }}>
@@ -513,12 +519,18 @@ export function DeductionView({
           </label>
         </div>
 
-        {deductionSummary.length ? <div className="deduction-summary-grid" aria-label={t('deductionPeriod')}>
-          {deductionSummary.map((item, index) => <div className={index === 0 ? 'deduction-summary-count' : undefined} key={item.label}>
-            <span>{t(item.label)}</span>
-            <b>{item.value}</b>
-          </div>)}
-        </div> : null}
+        {deductionSummary.length ? <MotionStagger className="deduction-summary-grid collector-deduction-kpis" aria-label={t('deductionPeriod')}>
+          {deductionSummary.map((item, index) => (
+            <MotionCard
+              className={`collector-deduction-kpi${index === 0 ? ' deduction-summary-count' : ''}${index === 4 || index === 6 ? ' is-debt-highlight' : ''}`}
+              key={item.label}
+              interactive
+            >
+              <span>{t(item.label)}</span>
+              <b className="tabular-nums">{item.value}</b>
+            </MotionCard>
+          ))}
+        </MotionStagger> : null}
 
         <div className="settlement-tabs deduction-ledger-tabs" role="tablist" aria-label={t('deductionFarmerFilters')}>
           {([
@@ -844,6 +856,6 @@ export function DeductionView({
           </form>
         </Modal>
       ) : null}
-    </div>
+    </MotionScreen>
   );
 }

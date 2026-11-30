@@ -23,8 +23,13 @@ import { buildFarmerListQuery } from '@/lib/farmer-list-query';
 import { formatFarmerNumber } from '@/lib/farmer-delivery';
 import { formatMilkVolume } from '@/lib/utils/milk-volume-format.js';
 import { isUkweziPaymentEligible } from '@/lib/utils/ukwezi-payment-eligibility.js';
+import {
+  buildUniqueDownloadFilename,
+  extractFilenameFromDisposition,
+} from '@/lib/utils/safe-download';
 import { BrandLockup } from '@/components/brand-lockup';
 import { Modal } from '@/components/ui/modal';
+import { MotionCard, MotionPanel, MotionScreen, MotionStagger } from '@/components/ui/motion-primitives';
 import { FarmerBulkImportModal } from '@/components/imports/farmer-bulk-import';
 import { MilkNotebookImportModal } from '@/components/imports/milk-notebook-import';
 import { DigitalNotebookMatrix } from '@/components/milk/digital-notebook-matrix';
@@ -352,14 +357,14 @@ const navigationIcons: Record<Tab, typeof Milk> = {
 
 const collectorTabs: Array<{ id: Tab; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
-  { id: 'farmers', label: 'Farmers' },
   { id: 'milk', label: 'Milk' },
+  { id: 'farmers', label: 'Farmers' },
+  { id: 'ukwezi', label: 'Ukwezi' },
+  { id: 'settlements', label: 'Settlements' },
   { id: 'deductions', label: 'Deductions' },
   { id: 'reports', label: 'Reports' },
   { id: 'billing', label: 'Billing' },
   { id: 'notifications', label: 'Notifications' },
-  { id: 'ukwezi', label: 'Ukwezi' },
-  { id: 'settlements', label: 'Settlements' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -670,6 +675,7 @@ function Login({ onLogin, language, setLanguage, t }: { onLogin: (user: User, no
 
 export default function Workspace() {
   const publicLanguage = usePublicLanguage();
+  const reduceMotion = useReducedMotion();
   const pathname = usePathname();
   const isAuthRoute = pathname === '/login' || pathname === '/register' || pathname === '/forgot-password';
   const [user, setUser] = useState<User | null>(null);
@@ -1652,8 +1658,23 @@ const visibleTabs = (isAdmin
       const result = await fetchDailyWithRetry();
       if (requestId !== dailyRequestRef.current || controller.signal.aborted) return;
       const farmerRows = Array.isArray(result?.farmers) ? result.farmers : [];
-      setDailyCenter(result?.center || null);
-      setDailyCenters(result?.centers || (result?.center ? [result.center] : []));
+      const normalizeCenterName = (center: unknown): string => {
+        if (typeof center === 'string') return sanitizeQueryParam(center);
+        if (center && typeof center === 'object') {
+          const named = center as { name?: unknown; centerName?: unknown; label?: unknown };
+          return sanitizeQueryParam(named.name ?? named.centerName ?? named.label);
+        }
+        return '';
+      };
+      const normalizedCenters = (Array.isArray(result?.centers) ? result.centers : [])
+        .map(normalizeCenterName)
+        .filter(Boolean);
+      if (!normalizedCenters.length) {
+        const centerName = normalizeCenterName(result?.center);
+        if (centerName) normalizedCenters.push(centerName);
+      }
+      setDailyCenter(normalizedCenters[0] || null);
+      setDailyCenters(normalizedCenters);
       const collectorEntry = result?.collectorMilk?.[0] || null;
       setCollectorMilkEntry(collectorEntry);
       setDaily((previous) => append ? [...previous, ...farmerRows] : farmerRows);
@@ -2185,12 +2206,16 @@ const visibleTabs = (isAdmin
       if (signature.length !== 5 || String.fromCharCode(...signature) !== '%PDF-') {
         throw new Error(publicLanguage.t('ukweziPdfInvalid'));
       }
-      const disposition = response.headers.get('content-disposition') || '';
-      const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1] || `Ukwezi-${ukweziYear}-${ukweziMonth}-${ukweziPeriod}.pdf`;
+      const rawFilename = extractFilenameFromDisposition(
+        response.headers.get('content-disposition'),
+        `Ukwezi-${ukweziYear}-${ukweziMonth}-${ukweziPeriod}.pdf`,
+      );
+      const uniqueFilename = buildUniqueDownloadFilename(rawFilename, 'pdf');
       const objectUrl = URL.createObjectURL(blob);
       const downloadLink = document.createElement('a');
       downloadLink.href = objectUrl;
-      downloadLink.download = filename;
+      downloadLink.download = uniqueFilename;
+      downloadLink.rel = 'noopener';
       document.body.appendChild(downloadLink);
       downloadLink.click();
       downloadLink.remove();
@@ -3834,7 +3859,7 @@ const visibleTabs = (isAdmin
     const ownedCenters = centers.filter((center) => Number(center.owner_user_id) === Number(user?.id));
     const activeCenterName = centers.find((center) => String(center.id) === selectedCenter)?.name || centers[0]?.name || '—';
     return (
-    <div className="screen-grid">
+    <MotionScreen className="screen-grid collector-centers-view">
       {isCollector ? renderCollectorMembershipRequests() : null}
       {isDairy ? renderDairyMembershipRequests() : null}
       {isDairy ? (
@@ -4161,7 +4186,7 @@ const visibleTabs = (isAdmin
         </>
       ) : null}
 
-      <section className="panel panel-wide"><div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('configuration')}</span><h2>{publicLanguage.t('navCenters')}</h2></div><div className="panel-heading-actions"><span className="count-label">{ownedCenters.length} {publicLanguage.t('centersConfigured')}</span><button type="button" className="button button-secondary small-button" onClick={() => setTab('settings')}>{`Account settings: ${user?.name || user?.email}`}</button></div></div>
+      <section className="panel panel-wide"><div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('configuration')}</span><h2>{publicLanguage.t('navCenters')}</h2></div><div className="panel-heading-actions"><span className="count-label">{ownedCenters.length} {publicLanguage.t('centersConfigured')}</span><button type="button" className="button button-secondary small-button" onClick={() => setTab('settings')}>{`${publicLanguage.t('accountSettings')}: ${user?.name || user?.email}`}</button></div></div>
         {ownedCenters.map((center) => { const edits = centerEdits[center.id] || {}; return <div className="center-config-row" key={center.id}><div><label>{publicLanguage.t('centerName')}<input maxLength={100} value={edits.name ?? center.name} onChange={(event) => setCenterEdits({ ...centerEdits, [center.id]: { ...edits, name: event.target.value } })} /></label><p>{money(center.pricePerLiter)} RWF/L · transport {money(center.transportRatePerLiter)} RWF/L</p></div><div className="center-edit-grid">
           <label>{publicLanguage.t('milkPrice')}<input type="number" min="1" step="0.01" value={edits.pricePerLiter ?? center.pricePerLiter} onChange={(event) => setCenterEdits({ ...centerEdits, [center.id]: { ...edits, pricePerLiter: Number(event.target.value) } })} /></label>
           <label>{publicLanguage.t('transportPerLiter')}<input type="number" min="0" step="0.01" value={edits.transportRatePerLiter ?? center.transportRatePerLiter} onChange={(event) => setCenterEdits({ ...centerEdits, [center.id]: { ...edits, transportRatePerLiter: Number(event.target.value) } })} /></label>
@@ -4183,7 +4208,7 @@ const visibleTabs = (isAdmin
         <label>{publicLanguage.t('eveningEnd')}<input type="time" value={centerForm.eveningEnd} onChange={(event) => setCenterForm({ ...centerForm, eveningEnd: event.target.value })} /></label>
         <button className="button button-primary" disabled={busy}><Plus size={16} /> {publicLanguage.t('addCenter')}</button>
       </form></section> : null}
-    </div>
+    </MotionScreen>
     );
   };
 
@@ -4684,7 +4709,7 @@ const visibleTabs = (isAdmin
     };
     const differenceSideLabel = (difference: number) => publicLanguage.t(difference > 0 ? 'dashboardOwnerHigher' : difference < 0 ? 'dashboardFarmersHigher' : 'dashboardMilkEqual');
 
-    return <div className="screen-grid owner-ifishi-view">
+    return <MotionScreen className="screen-grid owner-ifishi-view">
       <section className="panel panel-wide owner-ifishi-context">
         <div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('ownerIfishiHistory')}</span><h2>{user?.name || user?.email}</h2></div><span className="count-label">{ownerIfishiHistory?.entries.length || 0} {publicLanguage.t('ifishiRecordedDays')}</span></div>
         <p className="muted-note">{publicLanguage.t('ownerIfishiContext')}</p>
@@ -4737,7 +4762,7 @@ const visibleTabs = (isAdmin
           </> : <div className="workspace-empty" role="status"><span className="workspace-empty-icon"><Milk size={21} aria-hidden="true" /></span><b>{publicLanguage.t('ownerIfishiEmpty')}</b></div>}
         </> : null}
       </section>
-    </div>;
+    </MotionScreen>;
   };
 
   const renderIfishi = () => {
@@ -5362,12 +5387,13 @@ const visibleTabs = (isAdmin
     };
 
     const totalSettledSoFar = (reconciliation?.saccoConfirmedAmount || 0) + (reconciliation?.cashConfirmedAmount || 0) + (reconciliation?.debtRepaymentAmount || 0);
+    const isEn = publicLanguage.language === 'en';
 
-    return <div className="ukwezi-view">
-      <section className="panel">
+    return <MotionScreen className="ukwezi-view collector-settlements-view">
+      <section className="panel collector-hero-card">
         <div className="panel-heading">
           <div>
-            <span className="eyebrow">{publicLanguage.t('dashboardPeriod')}</span>
+            <span className="eyebrow workspace-eyebrow-pill">{publicLanguage.t('dashboardPeriod')}</span>
             <h2>{publicLanguage.t('settlementsTitle')}</h2>
           </div>
           <Wallet size={20} aria-hidden="true" />
@@ -5439,28 +5465,28 @@ const visibleTabs = (isAdmin
               </div>
             </div>
 
-            <div className="settlement-payout-grid">
-              <div className="kpi-stat-card">
-                <div className="kpi-stat-label">Amafaranga Yose Agomba Kwishyurwa</div>
-                <div className="kpi-stat-value">{settlementMoney(reconciliation.expectedFarmerPayable)} RWF</div>
-                <div className="kpi-stat-subtext">Total Net Payable across all eligible farmers</div>
-              </div>
-              <div className="kpi-stat-card">
-                <div className="kpi-stat-label">Ayanyuze Kuri Konti</div>
-                <div className="kpi-stat-value">{settlementMoney(reconciliation.saccoDistributionInstruction ?? reconciliation.accountRoutedPayable)} RWF</div>
-                <div className="kpi-stat-subtext">{accountsFarmers.length} Aborozi bafite nimero ya konti</div>
-              </div>
-              <div className="kpi-stat-card">
-                <div className="kpi-stat-label">Ayanyuze Kuri Nyirayo / Mu Ntoki</div>
-                <div className="kpi-stat-value">{settlementMoney(reconciliation.retainedUnpaidAmount ?? reconciliation.ownerListRoutedPayable)} RWF</div>
-                <div className="kpi-stat-subtext">{cashFarmers.length} Aborozi (Custodial Cash Pool)</div>
-              </div>
-              <div className="kpi-stat-card">
-                <div className="kpi-stat-label">Ayishyuwe Kugeza Ubu</div>
-                <div className="kpi-stat-value">{settlementMoney(totalSettledSoFar)} RWF</div>
-                <div className="kpi-stat-subtext">Total settled so far</div>
-              </div>
-            </div>
+            <MotionStagger className="settlement-payout-grid collector-settlement-kpis">
+              <MotionCard className="kpi-stat-card collector-settlement-kpi is-highlight" interactive>
+                <div className="kpi-stat-label">{isEn ? 'Total Net Payable' : 'Amafaranga Yose Agomba Kwishyurwa'}</div>
+                <div className="kpi-stat-value tabular-nums">{settlementMoney(reconciliation.expectedFarmerPayable)} RWF</div>
+                <div className="kpi-stat-subtext">{isEn ? 'Eligible farmer net payouts' : 'Ayishyurwa aborozi bose hamwe'}</div>
+              </MotionCard>
+              <MotionCard className="kpi-stat-card collector-settlement-kpi" interactive>
+                <div className="kpi-stat-label">{isEn ? 'Direct Bank / Account Transfers' : 'Ayanyuze Kuri Konti'}</div>
+                <div className="kpi-stat-value tabular-nums">{settlementMoney(reconciliation.saccoDistributionInstruction ?? reconciliation.accountRoutedPayable)} RWF</div>
+                <div className="kpi-stat-subtext">{accountsFarmers.length} {isEn ? 'Farmers with bank accounts' : 'Aborozi bafite nimero ya konti'}</div>
+              </MotionCard>
+              <MotionCard className="kpi-stat-card collector-settlement-kpi" interactive>
+                <div className="kpi-stat-label">{isEn ? 'Owner List / Cash Pool' : 'Ayanyuze Kuri Nyirayo / Mu Ntoki'}</div>
+                <div className="kpi-stat-value tabular-nums">{settlementMoney(reconciliation.retainedUnpaidAmount ?? reconciliation.ownerListRoutedPayable)} RWF</div>
+                <div className="kpi-stat-subtext">{cashFarmers.length} {isEn ? 'Farmers without bank accounts' : 'Aborozi badafite konti (Cash Pool)'}</div>
+              </MotionCard>
+              <MotionCard className="kpi-stat-card collector-settlement-kpi" interactive>
+                <div className="kpi-stat-label">{isEn ? 'Settled So Far' : 'Ayishyuwe Kugeza Ubu'}</div>
+                <div className="kpi-stat-value tabular-nums">{settlementMoney(totalSettledSoFar)} RWF</div>
+                <div className="kpi-stat-subtext">{isEn ? 'Confirmed cash, SACCO & debt recovery' : 'Ibyemejwe kandi byishyuwe'}</div>
+              </MotionCard>
+            </MotionStagger>
 
             <div className="settlement-tabs" role="tablist">
               <button
@@ -5470,7 +5496,7 @@ const visibleTabs = (isAdmin
                 className={`settlement-tab-button${settlementTab === 'accounts' ? ' is-active' : ''}`}
                 onClick={() => setSettlementTab('accounts')}
               >
-                Aborozi Bafite Nimero ya Konti ({accountsFarmers.length})
+                {isEn ? `Farmers With Accounts (${accountsFarmers.length})` : `Aborozi Bafite Nimero ya Konti (${accountsFarmers.length})`}
               </button>
               <button
                 type="button"
@@ -5479,7 +5505,7 @@ const visibleTabs = (isAdmin
                 className={`settlement-tab-button${settlementTab === 'cash' ? ' is-active' : ''}`}
                 onClick={() => setSettlementTab('cash')}
               >
-                Aborozi Badafite Nimero ya Konti (Kuri Konti ya Nyirayo) ({cashFarmers.length})
+                {isEn ? `Cash / Owner Pool (${cashFarmers.length})` : `Aborozi Badafite Nimero ya Konti (Kuri Konti ya Nyirayo) (${cashFarmers.length})`}
               </button>
             </div>
           </section>
@@ -5489,7 +5515,7 @@ const visibleTabs = (isAdmin
               <div className="panel-heading">
                 <div>
                   <span className="eyebrow">{publicLanguage.t('settlementsTitle')}</span>
-                  <h3>Aborozi Bafite Nimero ya Konti (Direct Bank Transfers)</h3>
+                  <h3>{isEn ? 'Farmers With Bank Accounts (Direct Transfers)' : 'Aborozi Bafite Nimero ya Konti (Direct Bank Transfers)'}</h3>
                 </div>
                 <span className="count-label">{accountsFarmers.length}</span>
               </div>
@@ -5500,15 +5526,14 @@ const visibleTabs = (isAdmin
                       <thead>
                         <tr>
                           <th>#</th>
-                          <th><span className="sr-only">{publicLanguage.t('settlementsSelection')}</span></th>
                           <th>{publicLanguage.t('settlementsFarmer')}</th>
-                          <th>Nimero ya Konti</th>
+                          <th>{isEn ? 'Account Number' : 'Nimero ya Konti'}</th>
                           <th>{publicLanguage.t('columnPhone')}</th>
                           <th>{publicLanguage.t('reportsVolume')}</th>
                           <th>{publicLanguage.t('settlementsMilkGross')}</th>
                           <th>{publicLanguage.t('reportsTransport')}</th>
                           <th>{publicLanguage.t('dashboardDeductions')}</th>
-                          <th>Ayishyurwa Kuri Konti</th>
+                          <th>{isEn ? 'Bank Payable' : 'Ayishyurwa Kuri Konti'}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -5590,6 +5615,7 @@ const visibleTabs = (isAdmin
                       <thead>
                         <tr>
                           <th>#</th>
+                          <th style={{ width: 38 }}><span className="sr-only">{publicLanguage.t('settlementsSelection')}</span></th>
                           <th>{publicLanguage.t('settlementsFarmer')}</th>
                           <th>{publicLanguage.t('columnPhone')}</th>
                           <th>{publicLanguage.t('columnNationalId')}</th>
@@ -5597,7 +5623,7 @@ const visibleTabs = (isAdmin
                           <th>{publicLanguage.t('settlementsMilkGross')}</th>
                           <th>{publicLanguage.t('reportsTransport')}</th>
                           <th>{publicLanguage.t('dashboardDeductions')}</th>
-                          <th>Ayishyurwa mu Ntoki</th>
+                          <th>{isEn ? 'Cash Payable' : 'Ayishyurwa mu Ntoki'}</th>
                           <th>{publicLanguage.t('settlementsAction')}</th>
                         </tr>
                       </thead>
@@ -5747,7 +5773,7 @@ const visibleTabs = (isAdmin
           </details>
         </> : null}
       </section>
-    </div>;
+    </MotionScreen>;
   };
 
   const renderReports = () => {
@@ -6267,9 +6293,15 @@ const visibleTabs = (isAdmin
     const reportCenterName = isDairy ? activeCenterName : ukweziCenterName;
     if (reportCenterName) ukweziPdfParams.set('collectionCenter', reportCenterName);
 
-    return <div className="ukwezi-view">
-      <section className="panel">
-        <div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('navUkwezi')}</span><h2>{publicLanguage.t(user?.accountType === 'COLLECTION_CENTER' ? 'dairyUkweziHeading' : 'collectorUkweziHeading')}</h2></div><Wallet size={20} aria-hidden="true" /></div>
+    return <MotionScreen className="ukwezi-view collector-ukwezi-view">
+      <section className="panel collector-hero-card">
+        <div className="panel-heading">
+          <div>
+            <span className="eyebrow workspace-eyebrow-pill">{publicLanguage.t('navUkwezi')}</span>
+            <h2>{publicLanguage.t(user?.accountType === 'COLLECTION_CENTER' ? 'dairyUkweziHeading' : 'collectorUkweziHeading')}</h2>
+          </div>
+          <Wallet size={20} aria-hidden="true" />
+        </div>
         <div className="toolbar ukwezi-period-controls">
           {isDairy && centers.length ? <label className="ukwezi-center-filter">Active Ikigo<select value={selectedCenter} onChange={(event) => setSelectedCenter(event.target.value)}>{centers.map((center) => <option key={center.id} value={String(center.id)}>{center.name}</option>)}</select></label> : null}
           <label>{publicLanguage.t('ukweziMonth')}<select value={ukweziMonth} onChange={(event) => selectUkweziMonth(event.target.value)}>{bilingualMonths.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -6305,16 +6337,16 @@ const visibleTabs = (isAdmin
           {isCollector ? <>
             <section className="ukwezi-summary" aria-labelledby="ukwezi-summary-heading">
               <h3 id="ukwezi-summary-heading">{publicLanguage.t('ukweziSummary')}</h3>
-              <div className="ukwezi-summary-grid">
-                <article className="ukwezi-summary-item ukwezi-summary-primary"><span>{publicLanguage.t('nyirayoRecordedMilkValue')}</span><b>{ukweziLiters(actualVolume)}</b><strong>{ownerGross == null ? '—' : `${money(ownerGross)} RWF`}</strong></article>
-                <article className="ukwezi-summary-item"><span>{publicLanguage.t('farmersRecordedMilkValue')}</span><b>{ukweziLiters(assignedVolume)}</b><strong>{collectorReport?.collectorFarmerMilkValue == null ? '—' : `${money(collectorReport.collectorFarmerMilkValue)} RWF`}</strong></article>
-                <article className="ukwezi-summary-item"><span>{publicLanguage.t('dashboardDeductions')}</span><b>{ukweziReport.totalDeductionsMonth == null ? '—' : `${money(ukweziReport.totalDeductionsMonth)} RWF`}</b></article>
-                <article className="ukwezi-summary-item"><span>{publicLanguage.t('reportsTransport')}</span><b>{ukweziReport.collectorFarmerTransport == null ? '—' : `${money(ukweziReport.collectorFarmerTransport)} RWF`}</b></article>
-                <article className="ukwezi-summary-item"><span>{publicLanguage.t('ukweziFarmerSignedNet')}</span><b>{signedFarmerNetBalance == null ? '—' : `${money(signedFarmerNetBalance)} RWF`}</b></article>
-                <article className="ukwezi-summary-item"><span>{publicLanguage.t('ukweziFarmerRouteTotal')}</span><b>{positiveFarmerPaymentTotal == null ? '—' : `${money(positiveFarmerPaymentTotal)} RWF`}</b></article>
-                <article className="ukwezi-summary-item"><span>{publicLanguage.t('ukweziNegativeNetTitle')} {negativeFarmerCount == null ? '' : `(${negativeFarmerCount})`}</span><b>{negativeFarmerNetBalance == null ? '—' : `${money(negativeFarmerNetBalance)} RWF`}</b></article>
-                <article className="ukwezi-summary-item ukwezi-summary-total"><span>{publicLanguage.t('ukweziTotalPayable')}</span><b>{totalDistributed == null ? '—' : `${money(totalDistributed)} RWF`}</b></article>
-              </div>
+              <MotionStagger className="ukwezi-summary-grid collector-ukwezi-summary-grid">
+                <MotionCard className="ukwezi-summary-item ukwezi-summary-primary" interactive><article><span>{publicLanguage.t('nyirayoRecordedMilkValue')}</span><b className="tabular-nums">{ukweziLiters(actualVolume)}</b><strong className="tabular-nums">{ownerGross == null ? '—' : `${money(ownerGross)} RWF`}</strong></article></MotionCard>
+                <MotionCard className="ukwezi-summary-item" interactive><article><span>{publicLanguage.t('farmersRecordedMilkValue')}</span><b className="tabular-nums">{ukweziLiters(assignedVolume)}</b><strong className="tabular-nums">{collectorReport?.collectorFarmerMilkValue == null ? '—' : `${money(collectorReport.collectorFarmerMilkValue)} RWF`}</strong></article></MotionCard>
+                <MotionCard className="ukwezi-summary-item" interactive><article><span>{publicLanguage.t('dashboardDeductions')}</span><b className="tabular-nums">{ukweziReport.totalDeductionsMonth == null ? '—' : `${money(ukweziReport.totalDeductionsMonth)} RWF`}</b></article></MotionCard>
+                <MotionCard className="ukwezi-summary-item" interactive><article><span>{publicLanguage.t('reportsTransport')}</span><b className="tabular-nums">{ukweziReport.collectorFarmerTransport == null ? '—' : `${money(ukweziReport.collectorFarmerTransport)} RWF`}</b></article></MotionCard>
+                <MotionCard className="ukwezi-summary-item" interactive><article><span>{publicLanguage.t('ukweziFarmerSignedNet')}</span><b className="tabular-nums">{signedFarmerNetBalance == null ? '—' : `${money(signedFarmerNetBalance)} RWF`}</b></article></MotionCard>
+                <MotionCard className="ukwezi-summary-item" interactive><article><span>{publicLanguage.t('ukweziFarmerRouteTotal')}</span><b className="tabular-nums">{positiveFarmerPaymentTotal == null ? '—' : `${money(positiveFarmerPaymentTotal)} RWF`}</b></article></MotionCard>
+                <MotionCard className="ukwezi-summary-item" interactive><article><span>{publicLanguage.t('ukweziNegativeNetTitle')} {negativeFarmerCount == null ? '' : `(${negativeFarmerCount})`}</span><b className="tabular-nums">{negativeFarmerNetBalance == null ? '—' : `${money(negativeFarmerNetBalance)} RWF`}</b></article></MotionCard>
+                <MotionCard className="ukwezi-summary-item ukwezi-summary-total" interactive><article><span>{publicLanguage.t('ukweziTotalPayable')}</span><b className="tabular-nums">{totalDistributed == null ? '—' : `${money(totalDistributed)} RWF`}</b></article></MotionCard>
+              </MotionStagger>
             </section>
             <section className="ukwezi-owner-accounting" aria-labelledby="ukwezi-owner-accounting-heading">
               <div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('dashboardAccounting')}</span><h3 id="ukwezi-owner-accounting-heading">{publicLanguage.t('ukweziOwnerAccounting')}</h3></div></div>
@@ -6366,11 +6398,11 @@ const visibleTabs = (isAdmin
           {lossRows.length ? <section className="ukwezi-loss-reconciliation"><div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('ifishiLost')}</span><h3>{publicLanguage.t('ukweziLossReconciliation')}</h3></div></div><div className="table-scroll"><table><thead><tr><th>{publicLanguage.t('milkCollectionDate')}</th><th>{publicLanguage.t('account')}</th><th>{publicLanguage.t('ifishiOriginal')}</th><th>{publicLanguage.t('ifishiValid')}</th><th>{publicLanguage.t('ifishiLost')}</th><th>{publicLanguage.t('paymentStatus')}</th><th>{publicLanguage.t('ifishiReason')}</th><th>{publicLanguage.t('actor')}</th><th>{publicLanguage.t('when')}</th></tr></thead><tbody>{lossRows.map((row) => <tr key={row.key}><td>{row.date}</td><td>{row.source}</td><td>{ukweziLiters(row.original)}</td><td>{ukweziLiters(row.valid)}</td><td>{ukweziLiters(row.lost)}</td><td>{row.status}</td><td>{row.reason || '—'}</td><td>{row.actor || '—'}</td><td>{row.when ? formatDateLabel(row.when, publicLanguage.language, { day: 'numeric', month: 'long', year: 'numeric', time: 'short' }) : '—'}</td></tr>)}</tbody></table></div></section> : null}
         </> : <div className="workspace-empty workspace-loading" role="status"><span className="loading-indicator" />{publicLanguage.t('dashboardLoading')}</div>}
       </section>
-    </div>;
+    </MotionScreen>;
   };
 
-  const renderTransport = () => <section className="panel">
-    <div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('navTransport')}</span><h2>{publicLanguage.t('collectorTransportTitle')}</h2></div><Truck size={20} aria-hidden="true" /></div>
+  const renderTransport = () => <MotionPanel className="panel collector-transport-panel">
+    <div className="panel-heading"><div><span className="eyebrow workspace-eyebrow-pill">{publicLanguage.t('navTransport')}</span><h2>{publicLanguage.t('collectorTransportTitle')}</h2></div><Truck size={20} aria-hidden="true" /></div>
     <div className="toolbar ukwezi-period-controls">
       <label>{publicLanguage.t('ukweziMonth')}<select value={ukweziMonth} onChange={(event) => selectUkweziMonth(event.target.value)}>{getMonthNames(publicLanguage.language).map((name, index) => <option key={index + 1} value={String(index + 1).padStart(2, '0')}>{name}</option>)}</select></label>
       <label>{publicLanguage.t('ukweziYear')}<select value={ukweziYear} onChange={(event) => selectUkweziYear(event.target.value)}>{getAccountingYears().map((year) => <option key={year}>{year}</option>)}</select></label>
@@ -6378,7 +6410,7 @@ const visibleTabs = (isAdmin
     </div>
     {ukweziReport ? <div className="metric-strip"><div><span>{publicLanguage.t('collectorTransportPayable')}</span><b>{ukweziReport.collectorFarmerTransport == null ? '—' : `${money(ukweziReport.collectorFarmerTransport)} RWF`}</b></div><div><span>{publicLanguage.t('ukweziOwnerTotal')}</span><b>{ukweziReport.ownerGeneratedGross == null ? '—' : `${money(ukweziReport.ownerGeneratedGross)} RWF`}</b></div></div> : null}
     <p className="muted-note">{publicLanguage.t('collectorTransportRule')}</p>
-  </section>;
+  </MotionPanel>;
 
   const renderAccountSettings = () => {
     if (isDairy) {
@@ -6402,10 +6434,10 @@ const visibleTabs = (isAdmin
       document.getElementById(`account-settings-tab-${nextTab}`)?.focus();
     };
 
-    return <div className="account-settings-view">
-      <div className="panel-heading" style={{ marginBottom: 18 }}>
+    return <MotionScreen className="account-settings-view collector-settings-view">
+      <div className="panel-heading collector-hero-heading" style={{ marginBottom: 18 }}>
         <div>
-          <span className="eyebrow">{publicLanguage.t('configuration')}</span>
+          <span className="eyebrow workspace-eyebrow-pill">{publicLanguage.t('configuration')}</span>
           <h2>{publicLanguage.t('accountSettings')}</h2>
         </div>
         <Settings size={20} aria-hidden="true" />
@@ -6491,7 +6523,7 @@ const visibleTabs = (isAdmin
         {isCollector ? renderCenters() : null}
         {!isAdmin ? renderBilling() : null}
       </section>
-    </div>;
+    </MotionScreen>;
   };
 
   const renderBilling = () => {
@@ -6521,8 +6553,8 @@ const visibleTabs = (isAdmin
     const selectedTier = billing?.plans?.find((plan: SubscriptionPlan) => plan.code === selectedSubscriptionPlanCode);
     const currentTier = billing?.usage?.currentTier;
     const recommendedTier = billing?.usage?.recommendedTier;
-    return <div className="subscription-layout account-settings-subscription">
-      <section className="panel subscription-overview" id="account-subscription-status">
+    return <MotionScreen className="subscription-layout account-settings-subscription collector-billing-view">
+      <section className="panel subscription-overview collector-hero-card" id="account-subscription-status">
         <div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('accountStatus')}</span><h2>{publicLanguage.t('navSubscription')}</h2></div><ClipboardList size={20} aria-hidden="true" /></div>
         {billingError ? <div className="form-error" role="alert">{publicLanguage.t(billingError)} <button type="button" className="text-button" onClick={() => void loadBilling()} disabled={billingLoading}>{publicLanguage.t('tryAgain')}</button></div> : null}
         {billingError && !billing ? null : billingLoading && !billing ? <div className="workspace-empty workspace-loading" role="status"><span className="loading-indicator" />{publicLanguage.t('dashboardLoading')}</div> : <div className="subscription-state"><span className={`status-dot status-${billing?.subscription?.effective_status || billing?.subscription?.status || 'pending'}`} />{subscriptionStatusLabel(billing?.subscription?.effective_status || billing?.subscription?.status)}</div>}
@@ -6584,7 +6616,7 @@ const visibleTabs = (isAdmin
           </article>)}</div>
         </> : billing ? <div className="subscription-history-empty"><ClipboardList size={20} aria-hidden="true" /><p>{publicLanguage.t('subscriptionNoHistory')}</p></div> : billingLoading ? <div className="workspace-empty workspace-loading" role="status"><span className="loading-indicator" />{publicLanguage.t('dashboardLoading')}</div> : null}
       </section>
-    </div>;
+    </MotionScreen>;
   };
 
   const renderNotificationCard = (item: Notice) => {
@@ -6637,8 +6669,8 @@ const visibleTabs = (isAdmin
       void loadNotifications({ search: '', status: '', priority: '', type: '', state: 'all', alertGroup: '' });
     };
     const hasFilters = Boolean(notificationStateFilter !== 'all' || notificationGroupFilter || notificationSearch || notificationStatusFilter || notificationPriorityFilter || notificationTypeFilter);
-    return <section className="panel panel-wide notification-panel">
-      <div className="panel-heading"><div><span className="eyebrow">{publicLanguage.t('alertsInbox')}</span><h2>{publicLanguage.t(isAdmin ? 'navAdminAlerts' : 'navAlerts')}</h2></div><button type="button" className="button button-secondary" onClick={() => void markAllNotificationsRead()} disabled={busy || !notifications.some((item) => !item.isRead)}>{publicLanguage.t('markAllRead')}</button></div>
+    return <MotionPanel className="panel panel-wide notification-panel collector-notifications-panel">
+      <div className="panel-heading"><div><span className="eyebrow workspace-eyebrow-pill">{publicLanguage.t('alertsInbox')}</span><h2>{publicLanguage.t(isAdmin ? 'navAdminAlerts' : 'navAlerts')}</h2></div><button type="button" className="button button-secondary" onClick={() => void markAllNotificationsRead()} disabled={busy || !notifications.some((item) => !item.isRead)}>{publicLanguage.t('markAllRead')}</button></div>
       {isAdmin ? <p className="block-muted">{publicLanguage.t('adminPersonalAlertsNote')}</p> : null}
       {notificationError ? <div className="form-error" role="alert">{notificationError} <button type="button" className="text-button" onClick={() => void loadNotifications()}>{publicLanguage.t('tryAgain')}</button></div> : null}
       {notificationLoading && !notifications.length ? <div className="workspace-empty workspace-loading" role="status"><span className="loading-indicator" />{publicLanguage.t('notificationsLoading')}</div> : null}
@@ -6646,7 +6678,7 @@ const visibleTabs = (isAdmin
       {renderNotificationSection('alertsNeedsAttention', actionItems)}
       {renderNotificationSection('alertsActivity', activityItems)}
       {renderNotificationSection('alertsResolved', resolvedItems)}
-    </section>;
+    </MotionPanel>;
   };
 
   const renderAdminAccounts = () => {
@@ -7251,8 +7283,16 @@ const visibleTabs = (isAdmin
               <Bell size={19} aria-hidden="true" />
               {unreadCount ? <span className="notification-badge">{unreadCount > 99 ? '99+' : unreadCount}</span> : null}
             </button>
+            <AnimatePresence>
             {notificationPanelOpen ? (
-              <section className="notification-dropdown" aria-label={publicLanguage.t('navAlerts')}>
+              <motion.section
+                className="notification-dropdown"
+                aria-label={publicLanguage.t('navAlerts')}
+                initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={reduceMotion ? undefined : { opacity: 0, y: -4, scale: 0.98 }}
+                transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              >
                 <div className="notification-dropdown-heading">
                   <b>{publicLanguage.t('navAlerts')}</b>
                   <button type="button" className="text-button" disabled={notificationLoading || !notifications.some((item) => !item.isRead)} onClick={() => void markAllNotificationsRead()}>{publicLanguage.t('markAllRead')}</button>
@@ -7279,8 +7319,9 @@ const visibleTabs = (isAdmin
                   {!notifications.length ? <p className="notification-dropdown-empty">{publicLanguage.t('notificationsEmptyTitle')}</p> : null}
                 </div>
                 <button type="button" className="notification-dropdown-all" onClick={() => { setNotificationPanelOpen(false); setTab(isAdmin ? 'notifications-admin' : 'notifications'); }}>{publicLanguage.t('alertsOpenInbox')} <ArrowRight size={15} aria-hidden="true" /></button>
-              </section>
+              </motion.section>
             ) : null}
+            </AnimatePresence>
           </div>
           <button type="button" className="user-name user-settings-shortcut" onClick={() => setTab('settings')} title={publicLanguage.t('accountSettings')} aria-label={`${publicLanguage.t('accountSettings')}: ${user.name || user.email}`}>
             <UserRound size={16} aria-hidden="true" />
@@ -7296,7 +7337,13 @@ const visibleTabs = (isAdmin
         </div>
         {error ? <div className="toast toast-error" role="alert"><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss"><X size={16} /></button></div> : null}
         {notice ? <div className="toast toast-success" role="status"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Dismiss"><X size={16} /></button></div> : null}
-        <div className="workspace-tab-panel">
+        <motion.div
+          key={tab}
+          className="workspace-tab-panel"
+          initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+        >
             {tab === 'dashboard' && isAdmin ? renderAdminDashboard() : null}
             {tab === 'dashboard' && !isAdmin ? renderDashboard() : null}
             {tab === 'farmers' && !isAdmin ? renderFarmers() : null}
@@ -7322,7 +7369,7 @@ const visibleTabs = (isAdmin
             {tab === 'audit' && isAdmin ? renderAdminAudit() : null}
             {tab === 'config' && isAdmin ? <div className="admin-pricing-layout">{renderAdminCollectorPricing()}{renderAdminConfig()}{renderAdminSubscriptionPolicy()}{renderAdminPaymentConfiguration()}{renderAdminPayments()}</div> : null}
             {tab === 'system-health' && isAdmin ? renderSystemHealth() : null}
-        </div>
+        </motion.div>
         {adminAccountDetailsOpen ? renderAdminAccountDetailsModal() : null}
         {grantDaysAccount ? renderGrantDaysModal() : null}
       </section></div>
@@ -7455,9 +7502,20 @@ const visibleTabs = (isAdmin
         {mobilePrimaryTabs.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'active' : ''} aria-label={item.label} title={item.label} aria-current={tab === item.id ? 'page' : undefined} onClick={() => setTab(item.id)}><Icon size={18} aria-hidden="true" /><span>{item.label}</span></button>; })}
         {mobileMoreTabs.length ? <button ref={mobileMoreTriggerRef} type="button" className={`mobile-more-trigger${mobileMoreTabs.some((item) => item.id === tab) ? ' active' : ''}`} aria-controls="mobile-more-menu" aria-expanded={mobileMoreOpen} aria-label={publicLanguage.t('more')} onClick={() => setMobileMoreOpen((open) => !open)}><ChevronDown size={18} aria-hidden="true" /><span>{publicLanguage.t('more')}</span></button> : null}
       </nav>
-      {mobileMoreOpen && mobileMoreTabs.length ? <nav ref={mobileMoreMenuRef} className="mobile-more-menu" id="mobile-more-menu" aria-label={publicLanguage.t('more')}>
-        {mobileMoreTabs.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} aria-label={item.label} title={item.label} aria-current={tab === item.id ? 'page' : undefined} onClick={() => { setTab(item.id); setMobileMoreOpen(false); }}><Icon size={18} aria-hidden="true" /><span>{item.label}</span></button>; })}
-      </nav> : null}
+      <AnimatePresence>
+      {mobileMoreOpen && mobileMoreTabs.length ? (
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={reduceMotion ? undefined : { opacity: 0, y: 8, scale: 0.97 }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <nav ref={mobileMoreMenuRef} className="mobile-more-menu" id="mobile-more-menu" aria-label={publicLanguage.t('more')}>
+            {mobileMoreTabs.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} aria-label={item.label} title={item.label} aria-current={tab === item.id ? 'page' : undefined} onClick={() => { setTab(item.id); setMobileMoreOpen(false); }}><Icon size={18} aria-hidden="true" /><span>{item.label}</span></button>; })}
+          </nav>
+        </motion.div>
+      ) : null}
+      </AnimatePresence>
 
       {selectedFarmerIds.size > 0 ? (
         <aside className="floating-action-dock" role="toolbar" aria-label="Batch Actions">

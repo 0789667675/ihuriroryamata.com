@@ -191,6 +191,24 @@ test('MCC Service: Mode B calculates Collector Payroll WITH optional farmer dist
   assert.equal(col.netAmount, 39000); // 49000 - 10000 (collector payroll does not double-deduct farmer deductions)
 });
 
+test('MCC Service: Mode B cannot be finalized by the legacy single-approval endpoint', async () => {
+  const mockRepo = {
+    getSettings: async () => ({ accountingMode: 'MODE_B', farmerAccountingEnabled: true }),
+  };
+
+  await assert.rejects(
+    () => mccService.approvePeriod({
+      ownerUserId: 100,
+      actorId: 100,
+      periodType: 'first-half',
+      year: 2026,
+      month: 11,
+      repository: mockRepo,
+    }),
+    (error) => error.statusCode === 409 && error.code === 'MCC_MODE_B_DUAL_APPROVAL_REQUIRED'
+  );
+});
+
 test('MCC Service: Approval freezes historical figures and prevents retroactive modifications', async () => {
   let savedPeriod = null;
   const mockRepo = {
@@ -897,8 +915,8 @@ test('MCC Account Privacy & Generic Product Language: Strict exclusion of compan
   const settingsContent = fs.readFileSync(path.join(mccDir, 'mcc-settings.tsx'), 'utf8');
   assert.ok(settingsContent.includes('Collector-Only Accounting'), 'Settings must use neutral Collector-Only Accounting title');
   assert.ok(settingsContent.includes('Collector and Farmer Accounting'), 'Settings must use neutral Collector and Farmer Accounting title');
-  assert.ok(settingsContent.includes('Record and manage collectors without registering individual farmers.'), 'Settings must use approved generic description for collector-only');
-  assert.ok(settingsContent.includes('Manage collectors and their associated farmers, with farmer records grouped under their respective collectors.'), 'Settings must use approved generic description for collector and farmer accounting');
+  assert.ok(settingsContent.includes('The collector prepares and manages their own farmer reports.'), 'Settings must describe collector-managed farmer reports for Mode A');
+  assert.ok(settingsContent.includes('The MCC Manager prepares the eligible farmer schedule.'), 'Settings must describe the MCC-managed register and two approvals for Mode B');
 });
 
 test('MCC Bulk Import: CSV auto-mapping and column normalization', async () => {

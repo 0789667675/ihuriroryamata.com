@@ -1,96 +1,108 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 
 type ModalProps = {
-  ariaLabel: string;
-  children: ReactNode;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
   className?: string;
   dismissible?: boolean;
   onClose: () => void;
+  children: ReactNode;
 };
 
-const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-export function Modal({ ariaLabel, children, className = '', dismissible = true, onClose }: ModalProps) {
-  const panelRef = useRef<HTMLElement>(null);
-  const onCloseRef = useRef(onClose);
-  const [mounted, setMounted] = useState(false);
-  onCloseRef.current = onClose;
-
-  useEffect(() => setMounted(true), []);
+export function Modal({
+  ariaLabel,
+  ariaLabelledBy,
+  className = '',
+  dismissible = true,
+  onClose,
+  children,
+}: ModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    if (!mounted) return;
-
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousHtmlOverflow = document.documentElement.style.overflow;
-    const previousBodyOverflowX = document.body.style.overflowX;
-    const previousHtmlOverflowX = document.documentElement.style.overflowX;
+    const panel = panelRef.current;
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    document.body.style.overflowX = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
-    document.documentElement.style.overflowX = 'hidden';
 
-    const focusableElements = () => Array.from(
-      panelRef.current?.querySelectorAll<HTMLElement>(focusableSelector) || []
-    ).filter((element) => element.offsetParent !== null && !element.hasAttribute('disabled'));
+    if (panel) {
+      const firstFocusable = panel.querySelector<HTMLElement>(
+        'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      (firstFocusable || panel).focus();
+    }
 
-    const firstFocusable = focusableElements()[0];
-    (firstFocusable || panelRef.current)?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && dismissible) {
         event.preventDefault();
-        onCloseRef.current();
+        onClose();
         return;
       }
-      if (event.key !== 'Tab') return;
-
-      const elements = focusableElements();
-      if (!elements.length) {
+      if (event.key !== 'Tab' || !panel) return;
+      const focusable = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute('hidden') && element.offsetParent !== null);
+      if (!focusable.length) {
         event.preventDefault();
-        panelRef.current?.focus();
-      } else if (event.shiftKey && document.activeElement === elements[0]) {
+        panel.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
-        elements[elements.length - 1].focus();
-      } else if (!event.shiftKey && document.activeElement === elements[elements.length - 1]) {
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
-        elements[0].focus();
+        first.focus();
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousBodyOverflow;
-      document.body.style.overflowX = previousBodyOverflowX;
-      document.documentElement.style.overflow = previousHtmlOverflow;
-      document.documentElement.style.overflowX = previousHtmlOverflowX;
-      previousFocus?.focus();
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      if (previousFocus && document.contains(previousFocus)) previousFocus.focus();
     };
-  }, [dismissible, mounted]);
+  }, [dismissible, onClose]);
 
-  if (!mounted) return null;
+  const labelProps = ariaLabelledBy
+    ? { 'aria-labelledby': ariaLabelledBy }
+    : ariaLabel
+      ? { 'aria-label': ariaLabel }
+      : { 'aria-labelledby': titleId };
 
-  return createPortal(<div
-    className="modal-backdrop"
-    role="presentation"
-    onMouseDown={(event) => {
-      if (dismissible && event.target === event.currentTarget) onCloseRef.current();
-    }}
-  >
-    <section
-      ref={panelRef}
-      className={`modal-panel ${className}`.trim()}
-      role="dialog"
-      aria-modal="true"
-      aria-label={ariaLabel}
-      tabIndex={-1}
+  return (
+    <motion.div
+      className="modal-backdrop"
+      role="presentation"
+      initial={reduceMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: 'easeOut' }}
+      onClick={(event) => {
+        if (dismissible && event.target === event.currentTarget) onClose();
+      }}
     >
-      {children}
-    </section>
-  </div>, document.body);
+      <motion.div
+        ref={panelRef}
+        className={`modal-panel ${className}`.trim()}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        {...labelProps}
+      >
+        {children}
+      </motion.div>
+    </motion.div>
+  );
 }

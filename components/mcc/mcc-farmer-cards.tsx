@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
 import { MCCFarmer, MCCCollector, MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
+import { downloadReportFile } from '@/lib/utils/safe-download';
 
 interface MCCFarmerCardsProps {
   settings: MCCOrgSettings | null;
@@ -15,6 +16,8 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState('');
 
   // Period for statement generation
   const now = new Date();
@@ -56,13 +59,50 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
     loadData();
   }, [selectedCollector, search]);
 
+  const triggerExport = async (
+    key: string,
+    url: string,
+    expectedType: 'pdf' | 'excel',
+    fallbackFilename: string,
+  ) => {
+    await downloadReportFile({
+      key,
+      url,
+      expectedType,
+      fallbackFilename,
+      lang,
+      onStart: () => {
+        setDownloadingKey(key);
+        setErrorMsg('');
+        setStatusMsg(isEn ? 'Preparing report document...' : 'Dosiye iri gutegurwa...');
+      },
+      onSuccess: (filename) => {
+        setStatusMsg(
+          isEn ? `Downloaded safely as ${filename}` : `Dosiye yabitse neza nka ${filename}`
+        );
+        window.setTimeout(() => setStatusMsg(''), 5000);
+      },
+      onError: (msg) => {
+        setStatusMsg('');
+        setErrorMsg(msg);
+      },
+      onFinally: () => {
+        setDownloadingKey(null);
+      },
+    });
+  };
+
   const downloadGroupedPdf = () => {
     if (!selectedCollector) {
       setErrorMsg(isEn ? 'Please select a collector to generate the grouped statement.' : 'Hitamo umucunda ushaka gusohorera ifishi y\'aborozi be.');
       return;
     }
-    setErrorMsg('');
-    window.open(`/api/mcc/pdf?documentType=collector_grouped_farmer_statement&collectorId=${selectedCollector}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `cards-grouped-pdf-${selectedCollector}-${year}-${month}-${periodType}`,
+      `/api/mcc/pdf?documentType=collector_grouped_farmer_statement&collectorId=${selectedCollector}&periodType=${periodType}&year=${year}&month=${month}`,
+      'pdf',
+      `Farmers-Collector-${selectedCollector}-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const downloadGroupedExcel = () => {
@@ -70,12 +110,21 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
       setErrorMsg(isEn ? 'Please select a collector to generate the grouped Excel statement.' : 'Hitamo umucunda ushaka gusohorera ifishi ya Excel y\'aborozi be.');
       return;
     }
-    setErrorMsg('');
-    window.open(`/api/mcc/excel?documentType=collector_grouped_farmer_statement&collectorId=${selectedCollector}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `cards-grouped-excel-${selectedCollector}-${year}-${month}-${periodType}`,
+      `/api/mcc/excel?documentType=collector_grouped_farmer_statement&collectorId=${selectedCollector}&periodType=${periodType}&year=${year}&month=${month}`,
+      'excel',
+      `Farmers-Collector-${selectedCollector}-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   const downloadConsolidatedFarmerPdf = () => {
-    window.open(`/api/mcc/pdf?documentType=consolidated_farmer_distribution&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `cards-consolidated-pdf-${year}-${month}-${periodType}`,
+      `/api/mcc/pdf?documentType=consolidated_farmer_distribution&periodType=${periodType}&year=${year}&month=${month}`,
+      'pdf',
+      `Farmer-Distribution-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   return (
@@ -100,28 +149,37 @@ export default function MCCFarmerCards({ settings, onNavigateTab, lang }: MCCFar
                 <button
                   type="button"
                   className="mcc-btn mcc-btn-secondary"
+                  disabled={Boolean(downloadingKey)}
                   onClick={downloadGroupedPdf}
                 >
-                  {isEn ? '📄 Grouped Report PDF' : '📄 Raporo y\'Umucunda (PDF)'}
+                  {downloadingKey?.startsWith('cards-grouped-pdf') ? (isEn ? 'Preparing PDF...' : 'PDF irakorwa...') : (isEn ? '📄 Grouped Report PDF' : '📄 Raporo y\'Umucunda (PDF)')}
                 </button>
                 <button
                   type="button"
                   className="mcc-btn mcc-btn-secondary"
+                  disabled={Boolean(downloadingKey)}
                   onClick={downloadGroupedExcel}
                 >
-                  {isEn ? '📊 Grouped Report Excel' : '📊 Raporo y\'Umucunda (Excel)'}
+                  {downloadingKey?.startsWith('cards-grouped-excel') ? (isEn ? 'Preparing Excel...' : 'Excel irakorwa...') : (isEn ? '📊 Grouped Report Excel' : '📊 Raporo y\'Umucunda (Excel)')}
                 </button>
               </>
             )}
             <button
               type="button"
               className="mcc-btn mcc-btn-primary"
+              disabled={Boolean(downloadingKey)}
               onClick={downloadConsolidatedFarmerPdf}
             >
-              {isEn ? '📑 Consolidated Beneficiaries PDF' : '📑 Urutonde Rusange (PDF)'}
+              {downloadingKey?.startsWith('cards-consolidated-pdf') ? (isEn ? 'Preparing PDF...' : 'PDF irakorwa...') : (isEn ? '📑 Consolidated Beneficiaries PDF' : '📑 Urutonde Rusange (PDF)')}
             </button>
           </div>
         </div>
+
+        {statusMsg && (
+          <div className="mcc-alert-info" role="status" style={{ marginTop: 10 }}>
+            {statusMsg}
+          </div>
+        )}
 
         {!isModeB && (
           <div className="mcc-alert-info">

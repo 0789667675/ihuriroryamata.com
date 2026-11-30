@@ -18,7 +18,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AnimatedCounter } from '@/components/ui/animated-counter';
+import { MotionScreen } from '@/components/ui/motion-primitives';
 import { WorkspacePageHeader } from '@/components/ui/workspace-page-header';
 import { getImportCopy } from '@/lib/i18n/import-copy';
 import type { PublicCopyKey } from '@/lib/i18n/public-copy';
@@ -223,6 +225,7 @@ export function MilkRecordsView({
   formatLiters,
 }: MilkRecordsViewProps) {
   const cancelledNumberEditRef = useRef<number | null>(null);
+  const reduceMotion = useReducedMotion();
   const hasFilters = Boolean(search.trim() || session !== 'all' || deliveryFilter !== 'all' || collectorFilter);
   const dailyPageSize = pageSize;
   const statusLabel = (row: MilkRecordRow) => row.deliveryStatus === 'delivered'
@@ -276,10 +279,22 @@ export function MilkRecordsView({
   ];
 
   return (
-    <section className="panel milk-workspace">
+    <MotionScreen>
+    <section className="panel milk-workspace collector-milk-workspace">
       <div className="milk-workspace-header">
-        <WorkspacePageHeader eyebrow={t('navMilk')} title={t('milkEntries')} description={`${dateLabel} · ${currentPeriod}`} primaryAction={primaryAction} secondaryActions={secondaryActions} />
-        <div className="milk-view-mode-toggle" role="tablist" aria-label={t('milkEntries')}>
+        <WorkspacePageHeader
+          eyebrow={t('navMilk')}
+          title={t('milkEntries')}
+          description={`${dateLabel} · ${currentPeriod}`}
+          badge={selectedCenter ? (
+            <span className="collector-context-badge">
+              {centers.find((center) => String(center.id) === selectedCenter)?.name}
+            </span>
+          ) : undefined}
+          primaryAction={primaryAction}
+          secondaryActions={secondaryActions}
+        />
+        <div className="milk-view-mode-toggle collector-segmented-tabs" role="tablist" aria-label={t('milkEntries')}>
           <button type="button" role="tab" aria-selected={viewMode === 'matrix'} className={`button ${viewMode === 'matrix' ? 'button-primary' : 'button-secondary'}`} onClick={() => onViewModeChange('matrix')}>
             <span aria-hidden="true">📋</span>{language === 'en' ? 'Milk notebook' : "Ikaye y'amata"}
           </button>
@@ -289,8 +304,26 @@ export function MilkRecordsView({
         </div>
       </div>
 
-      {viewMode === 'matrix' ? matrixContent : <>
-        {isCollector ? <section className="panel owner-account-panel milk-owner-context">
+      <AnimatePresence mode="wait" initial={false}>
+      {viewMode === 'matrix' ? (
+        <motion.div
+          key="milk-matrix-mode"
+          initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduceMotion ? undefined : { opacity: 0 }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.16 }}
+        >
+          {matrixContent}
+        </motion.div>
+      ) : (
+        <motion.div
+          key="milk-daily-mode"
+          initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduceMotion ? undefined : { opacity: 0 }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.16 }}
+        >
+        {isCollector ? <section className="panel owner-account-panel milk-owner-context collector-owner-bar">
           <div className="panel-heading"><div><span className="eyebrow">{t('ownerIfishiTitle')} / {t('account')}</span><h2>{language === 'en' ? 'Owner milk record' : 'Amata ya nyirayo'}</h2></div><Milk size={19} aria-hidden="true" /></div>
           <div className="metric-strip milk-summary owner-account-summary"><div><span>{t('ownerIfishiOwnerMilk')}</span><b>{ownerMilkVolume === null ? '—' : `${formatLiters(ownerMilkVolume)} L`}</b></div></div>
           <div className="owner-ifishi-actions">
@@ -384,9 +417,12 @@ export function MilkRecordsView({
                 </article>)}</div>
               </> : <div className="milk-empty-state" role="status"><span className="milk-empty-icon"><Milk size={22} aria-hidden="true" /></span><div><b>{hasFilters ? t('milkSearchNoResultsTitle') : language === 'en' ? 'No milk recorded yet today' : 'Nta mata arandikwa uyu munsi'}</b><p>{hasFilters ? t('milkSearchNoResultsBody') : language === 'en' ? 'No delivery has been entered for this collection date. Add your first delivery below.' : 'Nta mukamo wanditswe kuri iyi tariki. Tangira wandike amata ya mbere.'}</p></div>{hasFilters ? <button type="button" className="button button-secondary small-button" onClick={resetFilters}><X size={15} aria-hidden="true" />{t('milkClearSearch')}</button> : isCollector ? <button type="button" className="button button-primary small-button" onClick={onOpenOwnerIfishi}><Plus size={15} aria-hidden="true" />{language === 'en' ? 'Add owner milk' : 'Ongeramo amata ya nyirayo'}</button> : null}</div>}
         {hasMore ? <div className="panel-footer"><button type="button" className="button button-secondary" onClick={onLoadMore} disabled={loading}>{loading ? t('wait') : t('milkLoadMore')} <ChevronDown size={16} aria-hidden="true" /></button></div> : null}
-      </>}
+        </motion.div>
+      )}
+      </AnimatePresence>
       {ownerEntryDialog}
       {ifishiDialog}
     </section>
+    </MotionScreen>
   );
 }

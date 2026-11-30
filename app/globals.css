@@ -6146,3 +6146,594 @@ input[type="submit"] {
     max-width: calc(100vw - 24px);
   }
 }
+
+/* ==========================================================================
+   COLLECTOR COMPLETE REDESIGN — DAIRY BLUE (#1681ab) EXECUTIVE WORKSPACE
+   Consistent with MCC design system, strictly light mode & mobile-first.
+   ========================================================================== */
+
+.workspace-page-eyebrow-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.workspace-eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background: #eaf4f8;
+  border: 1px solid #bce1ee;
+  color: #1681ab !important;
+  font-size: 0.6875rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.collector-context-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 0.72rem;
+  font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.collector-hero-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-top: 3px solid #1681ab;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.collector-hero-card .workspace-page-header {
+  margin-bottom: 0;
+}
+
+.collector-hero-context {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.collector-dashboard-shell {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.collector-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+@media (max-width: 1080px) {
+  .collector-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .collector-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+.collector-kpi-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.collector-kpi-card:hover {
+  border-color: #94c3d8;
+  box-shadow: 0 6px 14px rgba(16, 90, 120, 0.08);
+}
+
+.collector-kpi-primary {
+  border-left: 4px solid #1681ab;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbfe 100%);
+}
+
+.collector-kpi-highlight {
+  background: linear-gradient(135deg, #ffffff 0%, #eaf4f8 100%);
+  border: 1px solid #bce1ee;
+}
+
+.collector-kpi-button {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  color: inherit;
+}
+
+.collector-kpi-button:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.collector-kpi-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.collector-kpi-eyebrow {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.collector-kpi-title,
+.collector-kpi-label {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #105a78;
+  line-height: 1.25;
+}
+
+.collector-kpi-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 9px;
+  background: #eaf4f8;
+  color: #1681ab;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collector-kpi-icon.is-alert {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.collector-kpi-icon.is-clear {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+.collector-kpi-icon.is-highlight {
+  background: #1681ab;
+  color: #ffffff;
+}
+
+.collector-kpi-hero-number strong {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.collector-kpi-figure {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.collector-kpi-figure.is-highlight {
+  color: #105a78;
+}
+
+.collector-split-meter {
+  height: 6px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  display: flex;
+}
+
+.collector-split-morning {
+  background: #1681ab;
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.collector-split-evening {
+  background: #7cc4de;
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.collector-split-compact {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.collector-split-compact > div span {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.collector-split-compact > div b {
+  font-size: 0.85rem;
+  color: #0f172a;
+}
+
+.collector-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collector-progress-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.collector-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: #16a34a;
+  transition: width 0.3s ease;
+}
+
+.collector-progress-wrap small {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #15803d;
+  font-variant-numeric: tabular-nums;
+}
+
+.collector-kpi-footnote {
+  font-size: 0.75rem;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.collector-kpi-action {
+  align-self: flex-start;
+  padding: 0 !important;
+  font-weight: 700 !important;
+  color: #1681ab !important;
+}
+
+.collector-reconciliation-banner {
+  border-left: 4px solid #1681ab;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbfe 100%);
+}
+
+.collector-reconciliation-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.collector-reconciliation-head h3 {
+  margin: 2px 0 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #105a78;
+}
+
+.collector-reconciliation-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 10px;
+  margin-top: 0;
+}
+
+@media (max-width: 680px) {
+  .collector-reconciliation-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.collector-reconciliation-grid > div {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.collector-reconciliation-grid > div.is-balanced {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+}
+
+.collector-reconciliation-grid > div.is-variance {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.collector-reconciliation-grid > small {
+  grid-column: 1 / -1;
+}
+
+.collector-dashboard-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .collector-dashboard-lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.collector-dashboard-main-col {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+}
+
+.collector-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .collector-action-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.collector-action-grid button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-align: left;
+  min-height: 46px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.collector-action-grid button:hover {
+  border-color: #1681ab;
+  background: #eaf4f8;
+  color: #105a78;
+}
+
+.collector-action-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #dbeaf0;
+  color: #1681ab;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collector-action-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.collector-accounting-dl > div.is-payable {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #eaf4f8;
+  border: 1px solid #bce1ee;
+}
+
+.collector-accounting-dl > div.is-payable dt,
+.collector-accounting-dl > div.is-payable dd {
+  color: #105a78;
+  font-weight: 800;
+}
+
+/* Segmented Tabs (Milk / Settlements / Deductions) */
+.collector-segmented-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: #eaf4f8;
+  border: 1px solid #c9e0e9;
+  border-radius: 10px;
+  padding: 4px;
+  max-width: 100%;
+}
+
+.collector-segmented-tabs .button {
+  min-height: 38px;
+  border-radius: 7px;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.collector-segmented-tabs .button-secondary {
+  background: transparent !important;
+  color: #105a78 !important;
+}
+
+.collector-owner-bar {
+  border-left: 4px solid #1681ab;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbfe 100%);
+}
+
+/* Collector Ukwezi Summary & Roster Enhancements */
+.collector-ukwezi-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.collector-ukwezi-summary-grid .ukwezi-summary-item {
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  padding: 12px 14px;
+}
+
+.collector-ukwezi-summary-grid .ukwezi-summary-item > article {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.collector-ukwezi-summary-grid .ukwezi-summary-primary {
+  border-left: 4px solid #1681ab;
+  background: #f8fbfe;
+}
+
+.collector-ukwezi-summary-grid .ukwezi-summary-total {
+  border-color: #1681ab;
+  background: #eaf4f8;
+}
+
+.collector-roster-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.collector-roster-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.collector-owner-payout-card {
+  border: 1px solid #bce1ee;
+  border-left: 4px solid #1681ab;
+  border-radius: 10px;
+  background: #f8fbfe;
+  padding: 12px 16px;
+}
+
+.collector-owner-payout-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #105a78;
+}
+
+/* Deduction KPIs */
+.collector-deduction-kpis .collector-deduction-kpi {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 4px;
+}
+
+.collector-deduction-kpis .collector-deduction-kpi span {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.collector-deduction-kpis .collector-deduction-kpi b {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.collector-deduction-kpis .is-debt-highlight {
+  border-left: 3px solid #d97706;
+  background: #fffdf7;
+}
+
+.collector-settlement-kpi.is-highlight {
+  border-left: 4px solid #1681ab;
+  background: linear-gradient(180deg, #ffffff 0%, #eaf4f8 100%);
+}
+
+/* Mobile-First Overflow Safety at 320px - 430px */
+@media (max-width: 480px) {
+  .workspace-page-header,
+  .workspace-page-actions,
+  .workspace-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .workspace-page-actions .button,
+  .workspace-header-actions .button,
+  .collector-segmented-tabs,
+  .collector-segmented-tabs .button {
+    width: 100%;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .collector-hero-card,
+  .collector-kpi-card,
+  .collector-owner-payout-card,
+  .panel {
+    padding: 14px 12px;
+  }
+
+  .collector-ukwezi-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

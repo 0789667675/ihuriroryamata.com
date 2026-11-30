@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
+import { downloadReportFile } from '@/lib/utils/safe-download';
 
 interface MCCUkweziProps {
   settings: MCCOrgSettings | null;
@@ -21,6 +22,8 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCollectorFilter, setSelectedCollectorFilter] = useState('');
   const [expandedCollectorIds, setExpandedCollectorIds] = useState<Record<number, boolean>>({});
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [downloadStatus, setDownloadStatus] = useState('');
 
   const isEn = lang === 'en';
 
@@ -70,30 +73,93 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
     }
   };
 
+  const triggerExport = async (
+    key: string,
+    url: string,
+    expectedType: 'pdf' | 'excel',
+    fallbackFilename: string,
+  ) => {
+    await downloadReportFile({
+      key,
+      url,
+      expectedType,
+      fallbackFilename,
+      lang,
+      onStart: () => {
+        setDownloadingKey(key);
+        setActionError('');
+        setDownloadStatus(isEn ? 'Preparing report document...' : 'Dosiye iri gutegurwa...');
+      },
+      onSuccess: (filename) => {
+        setDownloadStatus(
+          isEn ? `Downloaded safely as ${filename}` : `Dosiye yabitse neza nka ${filename}`
+        );
+        window.setTimeout(() => setDownloadStatus(''), 5000);
+      },
+      onError: (msg) => {
+        setDownloadStatus('');
+        setActionError(msg);
+      },
+      onFinally: () => {
+        setDownloadingKey(null);
+      },
+    });
+  };
+
   // Overall Reports
   const downloadOverallPdf = () => {
-    window.open(`/api/mcc/pdf?documentType=overall_collectors_report&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `ukwezi-overall-pdf-${year}-${month}-${periodType}`,
+      `/api/mcc/pdf?documentType=overall_collectors_report&periodType=${periodType}&year=${year}&month=${month}`,
+      'pdf',
+      `MCC-Overall-Ukwezi-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const downloadOverallExcel = () => {
-    window.open(`/api/mcc/excel?documentType=overall_collectors_report&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `ukwezi-overall-excel-${year}-${month}-${periodType}`,
+      `/api/mcc/excel?documentType=overall_collectors_report&periodType=${periodType}&year=${year}&month=${month}`,
+      'excel',
+      `MCC-Overall-Ukwezi-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   const download15DayPdf = () => {
-    window.open(`/api/mcc/pdf?documentType=15day_accounting_report&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `ukwezi-15day-pdf-${year}-${month}-${periodType}`,
+      `/api/mcc/pdf?documentType=15day_accounting_report&periodType=${periodType}&year=${year}&month=${month}`,
+      'pdf',
+      `MCC-15Day-Report-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const download15DayExcel = () => {
-    window.open(`/api/mcc/excel?documentType=15day_accounting_report&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `ukwezi-15day-excel-${year}-${month}-${periodType}`,
+      `/api/mcc/excel?documentType=15day_accounting_report&periodType=${periodType}&year=${year}&month=${month}`,
+      'excel',
+      `MCC-15Day-Report-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   // Individual Collector Reports
   const downloadCollectorPdf = (collectorId: number) => {
-    window.open(`/api/mcc/pdf?documentType=individual_collector_report&collectorId=${collectorId}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `ukwezi-col-pdf-${collectorId}-${year}-${month}-${periodType}`,
+      `/api/mcc/pdf?documentType=individual_collector_report&collectorId=${collectorId}&periodType=${periodType}&year=${year}&month=${month}`,
+      'pdf',
+      `Ukwezi-Collector-${collectorId}-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const downloadCollectorExcel = (collectorId: number) => {
-    window.open(`/api/mcc/excel?documentType=individual_collector_report&collectorId=${collectorId}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `ukwezi-col-excel-${collectorId}-${year}-${month}-${periodType}`,
+      `/api/mcc/excel?documentType=individual_collector_report&collectorId=${collectorId}&periodType=${periodType}&year=${year}&month=${month}`,
+      'excel',
+      `Ukwezi-Collector-${collectorId}-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   const toggleExpand = (collectorId: number) => {
@@ -104,6 +170,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
   };
 
   const isApproved = summary?.status === 'Approved' || summary?.status === 'Partially paid' || summary?.status === 'Paid';
+  const isModeB = settings?.accountingMode === 'MODE_B' || settings?.farmerAccountingEnabled;
   const rawCollectors = summary?.collectors || [];
   const allFarmers = summary?.farmers || [];
 
@@ -140,7 +207,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
             </p>
           </div>
           <div className="mcc-hero-actions">
-            {!isApproved && !confirmApproveOpen && (
+            {!isModeB && !isApproved && !confirmApproveOpen && (
               <button
                 type="button"
                 className="mcc-btn mcc-btn-success"
@@ -153,39 +220,62 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
             <button
               type="button"
               className="mcc-btn mcc-btn-primary"
+              disabled={Boolean(downloadingKey)}
               onClick={downloadOverallPdf}
               title={isEn ? 'Download Overall Collectors Ukwezi PDF' : 'Kurohamo Raporo Rusange y\'Abacunda (PDF)'}
             >
-              {isEn ? 'Overall PDF' : 'Raporo Rusange (PDF)'}
+              {downloadingKey?.startsWith('ukwezi-overall-pdf') ? (isEn ? 'Preparing PDF...' : 'PDF irakorwa...') : (isEn ? 'Overall PDF' : 'Raporo Rusange (PDF)')}
             </button>
             <button
               type="button"
               className="mcc-btn mcc-btn-secondary"
+              disabled={Boolean(downloadingKey)}
               onClick={downloadOverallExcel}
               title={isEn ? 'Download Overall Collectors Ukwezi Excel' : 'Kurohamo Raporo Rusange y\'Abacunda (Excel)'}
             >
-              {isEn ? 'Overall Excel' : 'Raporo Rusange (Excel)'}
+              {downloadingKey?.startsWith('ukwezi-overall-excel') ? (isEn ? 'Preparing Excel...' : 'Excel irakorwa...') : (isEn ? 'Overall Excel' : 'Raporo Rusange (Excel)')}
             </button>
             <button
               type="button"
               className="mcc-btn mcc-btn-secondary"
+              disabled={Boolean(downloadingKey)}
               onClick={download15DayPdf}
               title={isEn ? 'Download 15-Day Summary Sheet (PDF)' : 'Incamake y\'Iminsi 15 (PDF)'}
             >
-              {isEn ? 'Summary PDF' : 'Incamake (PDF)'}
+              {downloadingKey?.startsWith('ukwezi-15day-pdf') ? (isEn ? 'Preparing PDF...' : 'PDF irakorwa...') : (isEn ? 'Summary PDF' : 'Incamake (PDF)')}
             </button>
             <button
               type="button"
               className="mcc-btn mcc-btn-secondary"
+              disabled={Boolean(downloadingKey)}
               onClick={download15DayExcel}
               title={isEn ? 'Download 15-Day Summary Sheet (Excel)' : 'Incamake y\'Iminsi 15 (Excel)'}
             >
-              {isEn ? 'Summary Excel' : 'Incamake (Excel)'}
+              {downloadingKey?.startsWith('ukwezi-15day-excel') ? (isEn ? 'Preparing Excel...' : 'Excel irakorwa...') : (isEn ? 'Summary Excel' : 'Incamake (Excel)')}
             </button>
           </div>
         </div>
 
-        {confirmApproveOpen && (
+        {downloadStatus && (
+          <div className="mcc-alert-info" style={{ marginTop: 12 }} role="status">
+            <span>{downloadStatus}</span>
+          </div>
+        )}
+
+        {isModeB && (
+          <div className="mcc-alert-info" style={{ marginTop: 12 }} role="status">
+            <div className="mcc-alert-title">
+              {isEn ? 'MCC-managed farmer register' : 'Ibaruramari ry\'aborozi rikurikirwa na MCC'}
+            </div>
+            <p style={{ margin: '4px 0 0' }}>
+              {isEn
+                ? 'Finalization is blocked until the Manager register, Collector confirmation, and Manager confirmation are supported by the backend. No single approval will finalize this period.'
+                : 'Kwemeza burundu bihagaritswe kugeza igihe ifishi y\'abaruramari, kwemezwa n\'umucunda, n\'kwemezwa n\'umuyobozi bishyizwe mu buryo bwizewe. Nta kwemeza rimwe rizatangaza iki gihe cyemejwe.'}
+            </p>
+          </div>
+        )}
+
+        {confirmApproveOpen && !isModeB && (
           <div className="mcc-alert-info" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <span>
               {isEn
@@ -403,19 +493,21 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
                               type="button"
                               className="mcc-btn mcc-btn-sm mcc-btn-secondary"
                               style={{ padding: '3px 8px', fontSize: '11px' }}
+                              disabled={Boolean(downloadingKey)}
                               onClick={() => downloadCollectorPdf(c.collectorId)}
                               title={isEn ? `Download PDF for ${c.collectorName}` : `Kurohamo PDF ya ${c.collectorName}`}
                             >
-                              📄 PDF
+                              {downloadingKey === `ukwezi-col-pdf-${c.collectorId}-${year}-${month}-${periodType}` ? '⏳...' : '📄 PDF'}
                             </button>
                             <button
                               type="button"
                               className="mcc-btn mcc-btn-sm mcc-btn-secondary"
                               style={{ padding: '3px 8px', fontSize: '11px' }}
+                              disabled={Boolean(downloadingKey)}
                               onClick={() => downloadCollectorExcel(c.collectorId)}
                               title={isEn ? `Download Excel for ${c.collectorName}` : `Kurohamo Excel ya ${c.collectorName}`}
                             >
-                              📊 Excel
+                              {downloadingKey === `ukwezi-col-excel-${c.collectorId}-${year}-${month}-${periodType}` ? '⏳...' : '📊 Excel'}
                             </button>
                           </div>
                         </td>
@@ -436,22 +528,6 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
                                   <span style={{ fontSize: '12px', color: '#64748b', marginLeft: '10px' }}>
                                     {isEn ? 'Individual farmer accounting figures' : 'Imibare y\'ibaruramari rya buri mworozi'}
                                   </span>
-                                </div>
-                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                                  <button
-                                    type="button"
-                                    className="mcc-btn mcc-btn-sm mcc-btn-primary"
-                                    onClick={() => downloadCollectorPdf(c.collectorId)}
-                                  >
-                                    📄 {isEn ? 'Collector & Farmers PDF' : 'Raporo Yuzuye (PDF)'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="mcc-btn mcc-btn-sm mcc-btn-secondary"
-                                    onClick={() => downloadCollectorExcel(c.collectorId)}
-                                  >
-                                    📊 {isEn ? 'Excel' : 'Excel'}
-                                  </button>
                                 </div>
                               </div>
 

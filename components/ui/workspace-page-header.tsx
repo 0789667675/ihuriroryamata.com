@@ -1,41 +1,49 @@
+'use client';
+
 import type { ReactNode } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 
 type WorkspacePageHeaderProps = {
-  eyebrow?: string;
+  eyebrow: string;
   title: string;
   description?: string;
+  badge?: ReactNode;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode[];
-  className?: string;
 };
 
 export function WorkspacePageHeader({
   eyebrow,
   title,
   description,
+  badge,
   primaryAction,
   secondaryActions = [],
-  className = '',
 }: WorkspacePageHeaderProps) {
+  const reduceMotion = useReducedMotion();
   return (
-    <header className={`workspace-page-header ${className}`.trim()}>
-      <div className="workspace-page-header-copy">
-        {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
+    <motion.header
+      className="workspace-page-header"
+      initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+    >
+      <div className="workspace-page-heading">
+        <div className="workspace-page-eyebrow-row">
+          <span className="eyebrow workspace-eyebrow-pill">{eyebrow}</span>
+          {badge}
+        </div>
         <h1>{title}</h1>
-        {description ? <p>{description}</p> : null}
+        {description ? <p className="workspace-page-description">{description}</p> : null}
       </div>
       {(primaryAction || secondaryActions.length) ? (
-        <div className="workspace-page-header-actions" role="group" aria-label="Page actions">
-          {secondaryActions.length ? (
-            <div className="workspace-page-header-secondary-actions">
-              {secondaryActions.map((action, index) => (
-                <div key={`workspace-header-secondary-${index}`} className="workspace-page-header-secondary-action">{action}</div>
-              ))}
-            </div>
-          ) : null}
-          {primaryAction ? <div className="workspace-page-header-primary-action">{primaryAction}</div> : null}
+        <div className="workspace-page-actions" role="group" aria-label="Page actions">
+          {secondaryActions.map((action, index) => (
+            <div className="workspace-secondary-action" key={`secondary-action-${index}`}>{action}</div>
+          ))}
+          {primaryAction}
         </div>
       ) : null}
-    </header>
+    </motion.header>
   );
 }

@@ -167,8 +167,8 @@ export default function MCCSettings({ settings, onUpdateSettings, lang }: MCCSet
               </div>
               <p>
                 {isEn
-                  ? 'Record and manage collectors without registering individual farmers.'
-                  : 'Kwandika no gucunga abacunda nta kwandika aborozi ku giti cyabo.'}
+                  ? 'The collector prepares and manages their own farmer reports. The MCC keeps collector-level accounting only.'
+                  : 'Umucunda ategura kandi ayobora raporo z\'aborozi be. MCC ikomeza ibaruramari ry\'umucunda gusa.'}
               </p>
             </div>
 
@@ -193,8 +193,8 @@ export default function MCCSettings({ settings, onUpdateSettings, lang }: MCCSet
               </div>
               <p>
                 {isEn
-                  ? 'Manage collectors and their associated farmers, with farmer records grouped under their respective collectors.'
-                  : 'Gucunga abacunda n\'aborozi babashamikiyeho, aho amakuru y\'aborozi ashyirwa munsi y\'umucunda wabo.'}
+                  ? 'The MCC Manager prepares the eligible farmer schedule. The Collector and Manager both confirm it before finalization.'
+                  : 'Umuyobozi wa MCC ategura urutonde rw\'aborozi bemerewe. Umucunda n\'umuyobozi bombi barabyemeza mbere yo kurangiza.'}
               </p>
             </div>
           </div>

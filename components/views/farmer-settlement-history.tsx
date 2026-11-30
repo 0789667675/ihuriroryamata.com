@@ -1,6 +1,7 @@
 'use client';
 
 import { formatDateLabel } from '@/lib/i18n/date-format';
+import { MotionPanel } from '@/components/ui/motion-primitives';
 import type { PublicCopyKey } from '@/lib/i18n/public-copy';
 
 export type SettlementHistoryRecord = {
@@ -46,8 +47,15 @@ export function FarmerSettlementHistory({ records, language, loading, error, t, 
     return keys[status] ? t(keys[status]) : status;
   };
 
+  const statusTone = (status: string) => {
+    if (status === 'CONFIRMED' || status === 'SETTLED') return 'is-active';
+    if (status === 'APPROVED' || status === 'PARTIALLY_SETTLED' || status === 'PENDING') return 'is-pending';
+    if (status === 'REJECTED') return 'is-suspended';
+    return '';
+  };
+
   return (
-    <section className="farmer-financial-history" aria-labelledby="farmer-financial-history-title">
+    <MotionPanel className="farmer-financial-history" aria-labelledby="farmer-financial-history-title">
       <div className="panel-heading">
         <div><span className="eyebrow">{t('dashboardAccounting')}</span><h3 id="farmer-financial-history-title">{t('settlementsPaymentHistory')}</h3></div>
         <span className="count-label">{records.length}</span>
@@ -58,17 +66,17 @@ export function FarmerSettlementHistory({ records, language, loading, error, t, 
         <div className="table-scroll farmer-financial-history-desktop"><table><thead><tr>
           <th>{t('settlementsApprovedPayment')}</th><th>{t('settlementsPeriod')}</th><th>{t('settlementsStatus')}</th><th>{t('settlementsApprovedAt')}</th><th>{t('settlementsConfirmedAt')}</th>
         </tr></thead><tbody>{records.map((record) => <tr key={record.id}>
-          <td><b>{formatMoney(record.amount)} RWF</b></td><td>{period(record)}</td><td>{statusLabel(record.status)}</td><td>{dateTime(record.approvedAt)}</td>
+          <td><b className="tabular-nums">{formatMoney(record.amount)} RWF</b></td><td>{period(record)}</td><td><span className={`status-pill ${statusTone(record.status)}`}>{statusLabel(record.status)}</span></td><td>{dateTime(record.approvedAt)}</td>
           <td>{record.confirmedAt ? <>{dateTime(record.confirmedAt)}{record.confirmedBy ? <small className="block-muted">{t('actor')} #{record.confirmedBy}</small> : null}</> : '—'}</td>
         </tr>)}</tbody></table></div>
         <div className="farmer-financial-history-mobile">{records.map((record) => <article className="farmer-financial-history-item" key={`mobile-${record.id}`}>
-          <header><strong>{formatMoney(record.amount)} RWF</strong><span className="status-pill">{statusLabel(record.status)}</span></header>
+          <header><strong className="tabular-nums">{formatMoney(record.amount)} RWF</strong><span className={`status-pill ${statusTone(record.status)}`}>{statusLabel(record.status)}</span></header>
           <dl><div><dt>{t('settlementsPeriod')}</dt><dd>{period(record)}</dd></div><div><dt>{t('settlementsApprovedAt')}</dt><dd>{dateTime(record.approvedAt)}</dd></div>
             <div><dt>{t('settlementsConfirmedAt')}</dt><dd>{record.confirmedAt ? <>{dateTime(record.confirmedAt)}{record.confirmedBy ? <small>{t('actor')} #{record.confirmedBy}</small> : null}</> : '—'}</dd></div>
           </dl>
         </article>)}</div>
       </> : null}
       {!loading && !error && !records.length ? <div className="workspace-empty" role="status"><b>{t('settlementsEmptyRecords')}</b></div> : null}
-    </section>
+    </MotionPanel>
   );
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { Landmark, Search, ShieldCheck, Wallet, X } from 'lucide-react';
+import { MotionPanel } from '@/components/ui/motion-primitives';
 import { filterUkweziPaymentRows, paginateUkweziPaymentRows } from '@/lib/utils/ukwezi-payment-search.js';
 import { formatMilkVolume } from '@/lib/utils/milk-volume-format.js';
 
@@ -229,9 +230,23 @@ export function CollectorUkweziPaymentRoster({
   );
 
   return (
-    <section className="ukwezi-payment-roster" aria-label={t('ukweziPayable')}>
-      <h2>{t('ukweziFarmersToPay')}</h2>
-      {centerName ? <p className="ukwezi-payment-center">{t('ukweziCenter')}: {centerName}</p> : null}
+    <MotionPanel className="ukwezi-payment-roster collector-ukwezi-roster" aria-label={t('ukweziPayable')}>
+      <div className="collector-roster-header">
+        <div>
+          <h2>{t('ukweziFarmersToPay')}</h2>
+          {centerName ? <p className="ukwezi-payment-center">{t('ukweziCenter')}: {centerName}</p> : null}
+        </div>
+        <div className="collector-roster-badges">
+          <span className="mcc-badge mcc-badge-primary">
+            <Landmark size={12} aria-hidden="true" style={{ marginRight: 4 }} />
+            {accountRows.length} {language === 'rw' ? 'Kuri Konti' : 'Account'}
+          </span>
+          <span className="mcc-badge mcc-badge-neutral">
+            <Wallet size={12} aria-hidden="true" style={{ marginRight: 4 }} />
+            {ownerRows.length} {language === 'rw' ? 'Kuri Nyirayo' : 'Owner List'}
+          </span>
+        </div>
+      </div>
       <p className="ukwezi-payment-instruction-note">{t('ukweziPaymentInstructionNote').replace('{amount}', `${formatMoney(confirmedPayments, language)} RWF`)}</p>
       <label className="ukwezi-payment-search">
         <span className="settlement-search-control">
@@ -312,14 +327,17 @@ export function CollectorUkweziPaymentRoster({
         <p>{t('ukweziNegativeNetNotice').replace('{count}', String(negativeFarmerCount)).replace('{amount}', `${formatMoney(negativeFarmerNetBalance, language)} RWF`)}</p>
       </section> : null}
       <p className="ukwezi-ejoheza-note">{t('ukweziEjohezaNoRecords')}</p>
-      <section className="ukwezi-owner-payment" aria-label={t('ukweziOwnerAccount')}>
-        <h3>{t('ukweziOwnerAccount')}</h3>
+      <section className="ukwezi-owner-payment collector-owner-payout-card" aria-label={t('ukweziOwnerAccount')}>
+        <div className="collector-owner-payout-title">
+          <ShieldCheck size={17} aria-hidden="true" />
+          <h3>{t('ukweziOwnerAccount')}</h3>
+        </div>
         <div className="ukwezi-owner-payment-row">
           <b>{ownerName}</b>
-          <span>{ownerAccountNumber || '—'}</span>
-          <strong>{formatMoney(ownerAmount, language)} RWF</strong>
+          <span className="font-mono">{ownerAccountNumber || '—'}</span>
+          <strong className="tabular-nums">{formatMoney(ownerAmount, language)} RWF</strong>
         </div>
       </section>
-    </section>
+    </MotionPanel>
   );
 }

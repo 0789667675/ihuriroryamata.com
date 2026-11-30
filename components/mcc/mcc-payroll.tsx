@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MCCOrgSettings, formatRwf, formatLiters } from './mcc-types';
+import { downloadReportFile } from '@/lib/utils/safe-download';
 
 interface MCCPayrollProps {
   settings: MCCOrgSettings | null;
@@ -28,6 +29,8 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
   const [confirmApproveOpen, setConfirmApproveOpen] = useState(false);
   const [actionError, setActionError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [downloadStatus, setDownloadStatus] = useState('');
 
   const isEn = lang === 'en';
   const isModeB = settings?.farmerAccountingEnabled || settings?.accountingMode === 'MODE_B';
@@ -146,28 +149,91 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
     }
   };
 
+  const triggerExport = async (
+    key: string,
+    url: string,
+    expectedType: 'pdf' | 'excel',
+    fallbackFilename: string,
+  ) => {
+    await downloadReportFile({
+      key,
+      url,
+      expectedType,
+      fallbackFilename,
+      lang,
+      onStart: () => {
+        setDownloadingKey(key);
+        setActionError('');
+        setDownloadStatus(isEn ? 'Preparing payroll file...' : 'Dosiye ya payroll iri gutegurwa...');
+      },
+      onSuccess: (filename) => {
+        setDownloadStatus(
+          isEn ? `Downloaded safely as ${filename}` : `Dosiye yabitse neza nka ${filename}`
+        );
+        window.setTimeout(() => setDownloadStatus(''), 5000);
+      },
+      onError: (msg) => {
+        setDownloadStatus('');
+        setActionError(msg);
+      },
+      onFinally: () => {
+        setDownloadingKey(null);
+      },
+    });
+  };
+
   const downloadConsolidatedPdf = () => {
-    window.open(`/api/mcc/pdf?documentType=consolidated_collector_payroll&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `payroll-all-pdf-${year}-${month}-${periodType}`,
+      `/api/mcc/pdf?documentType=consolidated_collector_payroll&periodType=${periodType}&year=${year}&month=${month}`,
+      'pdf',
+      `MCC-Payroll-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const downloadConsolidatedExcel = () => {
-    window.open(`/api/mcc/excel?documentType=consolidated_collector_payroll&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `payroll-all-excel-${year}-${month}-${periodType}`,
+      `/api/mcc/excel?documentType=consolidated_collector_payroll&periodType=${periodType}&year=${year}&month=${month}`,
+      'excel',
+      `MCC-Payroll-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   const downloadCollectorPdf = (colId: number) => {
-    window.open(`/api/mcc/pdf?documentType=individual_collector_payroll&collectorId=${colId}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `payroll-col-pdf-${colId}-${year}-${month}-${periodType}`,
+      `/api/mcc/pdf?documentType=individual_collector_payroll&collectorId=${colId}&periodType=${periodType}&year=${year}&month=${month}`,
+      'pdf',
+      `Payroll-Collector-${colId}-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const downloadCollectorExcel = (colId: number) => {
-    window.open(`/api/mcc/excel?documentType=individual_collector_payroll&collectorId=${colId}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `payroll-col-excel-${colId}-${year}-${month}-${periodType}`,
+      `/api/mcc/excel?documentType=individual_collector_payroll&collectorId=${colId}&periodType=${periodType}&year=${year}&month=${month}`,
+      'excel',
+      `Payroll-Collector-${colId}-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   const downloadCollectorGroupedPdf = (colId: number) => {
-    window.open(`/api/mcc/pdf?documentType=collector_grouped_farmer_statement&collectorId=${colId}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `payroll-farmers-pdf-${colId}-${year}-${month}-${periodType}`,
+      `/api/mcc/pdf?documentType=collector_grouped_farmer_statement&collectorId=${colId}&periodType=${periodType}&year=${year}&month=${month}`,
+      'pdf',
+      `Farmers-Collector-${colId}-${year}-${month}-${periodType}.pdf`,
+    );
   };
 
   const downloadCollectorGroupedExcel = (colId: number) => {
-    window.open(`/api/mcc/excel?documentType=collector_grouped_farmer_statement&collectorId=${colId}&periodType=${periodType}&year=${year}&month=${month}`, '_blank');
+    void triggerExport(
+      `payroll-farmers-excel-${colId}-${year}-${month}-${periodType}`,
+      `/api/mcc/excel?documentType=collector_grouped_farmer_statement&collectorId=${colId}&periodType=${periodType}&year=${year}&month=${month}`,
+      'excel',
+      `Farmers-Collector-${colId}-${year}-${month}-${periodType}.xlsx`,
+    );
   };
 
   const collectorsList: any[] = summary?.payrollRecords && summary.payrollRecords.length > 0
@@ -206,19 +272,27 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
             <button
               type="button"
               className="mcc-btn mcc-btn-primary"
+              disabled={Boolean(downloadingKey)}
               onClick={downloadConsolidatedPdf}
             >
-              {isEn ? 'Payroll PDF' : 'Payroll (PDF)'}
+              {downloadingKey?.startsWith('payroll-all-pdf') ? (isEn ? 'Preparing PDF...' : 'PDF irakorwa...') : (isEn ? 'Payroll PDF' : 'Payroll (PDF)')}
             </button>
             <button
               type="button"
               className="mcc-btn mcc-btn-secondary"
+              disabled={Boolean(downloadingKey)}
               onClick={downloadConsolidatedExcel}
             >
-              {isEn ? 'Payroll Excel' : 'Payroll (Excel)'}
+              {downloadingKey?.startsWith('payroll-all-excel') ? (isEn ? 'Preparing Excel...' : 'Excel irakorwa...') : (isEn ? 'Payroll Excel' : 'Payroll (Excel)')}
             </button>
           </div>
         </div>
+
+        {downloadStatus && (
+          <div className="mcc-alert-info" role="status" style={{ marginTop: 12 }}>
+            {downloadStatus}
+          </div>
+        )}
 
         {confirmApproveOpen && (
           <div className="mcc-alert-info" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -390,18 +464,20 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
                           <button
                             type="button"
                             className="mcc-btn mcc-btn-xs mcc-btn-secondary"
-                            title={isEn ? 'Download Collector Personal Report (PDF)' : "Kurohamo Raporo y'Umucunda (PDF)"}
+                            disabled={Boolean(downloadingKey)}
+                            title={isEn ? 'Download Collector Payroll Statement (PDF)' : "Kurohamo Payroll y'Umucunda (PDF)"}
                             onClick={() => downloadCollectorPdf(c.mccCollectorId || c.collectorId || c.id)}
                           >
-                            PDF
+                            {isEn ? 'Payroll PDF' : 'Payroll PDF'}
                           </button>
                           <button
                             type="button"
                             className="mcc-btn mcc-btn-xs mcc-btn-secondary"
-                            title={isEn ? 'Download Collector Personal Report (Excel)' : "Kurohamo Raporo y'Umucunda (Excel)"}
+                            disabled={Boolean(downloadingKey)}
+                            title={isEn ? 'Download Collector Payroll Statement (Excel)' : "Kurohamo Payroll y'Umucunda (Excel)"}
                             onClick={() => downloadCollectorExcel(c.mccCollectorId || c.collectorId || c.id)}
                           >
-                            Excel
+                            {isEn ? 'Payroll Excel' : 'Payroll Excel'}
                           </button>
                           {isModeB && (
                             <>
@@ -409,6 +485,7 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
                                 type="button"
                                 className="mcc-btn mcc-btn-xs"
                                 style={{ backgroundColor: '#eaf4f8', color: '#105a78', border: '1px solid #cad9df' }}
+                                disabled={Boolean(downloadingKey)}
                                 title={isEn ? 'Collector Report with Farmers Grouped (PDF)' : "Raporo y'Umucunda n'Aborozi be (PDF)"}
                                 onClick={() => downloadCollectorGroupedPdf(c.mccCollectorId || c.collectorId || c.id)}
                               >
@@ -418,6 +495,7 @@ export default function MCCPayroll({ settings, onNavigateTab, lang }: MCCPayroll
                                 type="button"
                                 className="mcc-btn mcc-btn-xs"
                                 style={{ backgroundColor: '#eaf4f8', color: '#105a78', border: '1px solid #cad9df' }}
+                                disabled={Boolean(downloadingKey)}
                                 title={isEn ? 'Collector Report with Farmers Grouped (Excel)' : "Raporo y'Umucunda n'Aborozi be (Excel)"}
                                 onClick={() => downloadCollectorGroupedExcel(c.mccCollectorId || c.collectorId || c.id)}
                               >
