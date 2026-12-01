@@ -5,6 +5,8 @@ export interface MCCOrgSettings {
   ownerUserId: number;
   accountingMode: 'MODE_A' | 'MODE_B';
   farmerAccountingEnabled: boolean;
+  modeBActivatedAt: string | null;
+  activateModeBRosterNow?: boolean;
   orgName: string;
   orgCode: string;
   district: string;

@@ -19,11 +19,14 @@ test('workspace URL tabs resolve direct navigation case-insensitively to support
   assert.equal(resolveWorkspaceTab('settlements', dairyTabs), 'settlements');
 });
 
-test('Collection Center navigation includes all 10 MCC tabs in exact hierarchy', () => {
-  const expectedTabs = ['dashboard', 'centers', 'farmers', 'milk', 'deductions', 'settlements', 'ifishi', 'ukwezi', 'reports', 'settings'];
+test('Mode B periodic accounting navigation is available only in the Collection Center workspace', () => {
+  const expectedTabs = ['dashboard', 'centers', 'farmers', 'periodic', 'milk', 'deductions', 'settlements', 'ifishi', 'ukwezi', 'reports', 'settings'];
   for (const tab of expectedTabs) {
     assert.equal(resolveWorkspaceTab(tab, dairyTabs), tab);
   }
+  assert.equal(COLLECTOR_TABS.includes('periodic'), false);
+  assert.equal(resolveWorkspaceTab('periodic', collectorTabs), 'dashboard');
+  assert.equal(DAIRY_TABS.includes('periodic'), true);
 });
 
 test('unknown, malformed, empty, and role-restricted workspace tabs fall back safely', () => {

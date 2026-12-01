@@ -1,81 +1,82 @@
-# MCC MODE B Farmer Period Register - Backend Blocker
+# MCC Mode B Farmer Period Register
 
 ## Status
 
-BLOCKED for actual Mode B finalization.
+**IMPLEMENTED_UNVERIFIED.** Mode B is an MCC Manager workflow. It has no
+Collector login, approval, confirmation, or accounting dependency. The Collector
+name is used only to group the MCC farmer register.
 
-The organization setting for `MODE_B` exists and is scoped per MCC owner. The legacy
-MCC period approval endpoint currently freezes collector-period accounting and is
-therefore unsafe for Mode B because it represents only a single approval.
+The migration has not been applied because the configured database is hosted and
+has not been verified as an isolated test database. The requested two-page
+DocScanner PDF is not present in the workspace or current session attachments,
+so the official report layout cannot yet be compared to its source. Live
+persistent-record workflows, roster acceptance, API authorization checks, and
+desktop/mobile screenshots remain unverified.
 
-## Implemented Safety Guard
+## MCC-only workflow
 
-`mccService.approvePeriod` now rejects a Mode B period with
-`MCC_MODE_B_DUAL_APPROVAL_REQUIRED` (HTTP 409). The MCC Ukwezi interface hides the
-legacy approve action in Mode B and displays a backend-workflow warning instead.
+- The MCC Manager selects a month, one of the two completed 15-day periods, and
+  an MCC Collector grouping.
+- The register contains one period-total litres value per eligible farmer.
+  New entries start at zero and do not import daily milk or existing financial
+  records.
+- Draft changes are version-checked and saved to the MCC register tables.
+- The Manager can finalize a saved, complete draft. Finalization checks the
+  period-end roster, records the Manager identity and timestamp, and stores an
+  immutable snapshot. Ordinary edits to finalized registers are rejected.
+- PDF and Excel register exports read the saved register only; they do not
+  include Collector personal payroll or daily milk entries. Export filenames
+  include the register version.
+- The periodic-accounting route and navigation remain limited to
+  `COLLECTION_CENTER`. Collector personal accounting, registration, daily milk,
+  deductions, payments, and reports are not part of this workflow.
 
-This prevents a single MCC action from falsely finalizing a Mode B farmer schedule.
-It does not claim that the missing register workflow is implemented.
+## Financial rules
 
-## Missing Backend Data
+The existing MCC farmer calculation rules are retained: gross is period litres
+times the configured MCC base milk price; Ejoheza is independently calculated at
+50 RWF per entered valid litre; and net payable is gross less the applicable
+Igipande, Avance, Ibindi, and Ejoheza deductions. Unsupported adjustment, debt,
+repayment, and carry-forward values are not accepted as accounting inputs and
+are stored as zero. The DocScanner reference is still needed to verify the
+required columns and whether additional source-defined categories or formulas
+apply.
 
-A backward-compatible implementation requires these records:
+## Persistence and security
 
-- `mcc_farmer_period_register`
-  - `period_id`
-  - `owner_user_id`
-  - `mcc_collector_id`
-  - `mcc_farmer_id`
-  - eligibility and exclusion status
-  - period milk quantity and applicable price
-  - gross amount and supported adjustments
-  - Igipande, Avance, Ibindi, opening debt, new debt, debt repayment,
-    remaining debt, and remaining balance
-  - Ejoheza amount using the existing 50 RWF per valid litre rule
-  - net payable and payment routing details
-  - remarks
-  - draft, reviewed, and finalized status
-  - created and updated timestamps
-- `mcc_farmer_period_register_approvals`
-  - `register_id`
-  - `approval_role` (`COLLECTOR` or `MANAGER`)
-  - `approver_user_id`
-  - `approved_at`
-  - invalidation timestamp and reason
-- An approval snapshot or immutable finalized snapshot for every successful report.
+Migration `035_mcc_mode_b_period_register.sql` defines effective-dated farmer
+assignments, MCC-owned registers, and farmer entries. Composite owner-scoped
+foreign keys enforce MCC ownership; direct deletion of roster entities or
+registers with historical references is restricted. RLS is enabled with
+deny-by-default policies for `anon` and `authenticated`, and table privileges
+are granted to `service_role`.
 
-The existing `mcc_accounting_periods` table does not record the two required
-approvals, the complete farmer schedule, or per-row approval invalidation.
+The application routes require a `COLLECTION_CENTER` account and scope register
+reads/writes by the authenticated MCC owner. Draft saves and finalization
+require an expected version. Finalization verifies that persisted entries match
+the roster effective on the period end date. The code review and mocked tests
+are not substitutes for PostgreSQL execution or live cross-tenant API tests.
 
-## Required API Contracts
+## Verification still required
 
-The smallest compatible implementation should add, not replace, existing routes:
-
-- `GET /api/mcc/farmer-period-register`
-- `PUT /api/mcc/farmer-period-register`
-- `POST /api/mcc/farmer-period-register/collector-confirm`
-- `POST /api/mcc/farmer-period-register/manager-confirm`
-- `POST /api/mcc/farmer-period-register/finalize`
-
-The existing period summary and PDF/Excel routes must accept the finalized
-register snapshot and use the same authoritative eligibility function for all
-printed schedules.
-
-## Authorization and Edit Rules
-
-- Only the Manager may create and edit the MCC-managed register.
-- Only the Collector assigned to the period may submit the Collector confirmation.
-- Only the MCC Manager may submit the Manager confirmation.
-- Finalization requires both confirmations and a valid complete eligible-farmer
-  list.
-- Editing any row or eligibility data after confirmation invalidates only the
-  affected approval and requires reconfirmation.
-- Historical finalized snapshots must remain unchanged when current settings or
-  eligibility rules change.
-
-## Eligibility
-
-Eligibility must continue to come from authoritative backend rules, not a
-frontend-only filter. Eligible farmers with zero litres must remain in the
-schedule. Ineligible and excluded farmers must not print. Same-MCC, same-period,
-and same-Collector scopes must be enforced on every read and write.
+- Latest local regression run: 63 tests passed across Mode B, MCC system,
+  large-reporting, Collector, database-security, and migration-smoke suites.
+- `npm run build` passed, and `git diff --check` passed. `npx tsc --noEmit`
+  remains blocked by six errors in existing farmer/financial types and the
+  Collector E2E test; the production build skips type validation.
+- The Mode B monthly PDF test confirms the finalized/not-finalized period
+  status is rendered. The PDF.js font-data warnings do not fail the test.
+- Apply migration 035 only to an isolated test database; verify migration 034
+  compatibility, constraints/indexes/RLS, execution, and a documented recovery
+  path. Do not apply it to production without approval.
+- Exercise Manager draft/save/reopen/finalize using persistent rows and API
+  responses; verify farmer add/edit/deactivate/reactivate/transfer behavior and
+  old-period assignment snapshots.
+- Test unauthorized account types and cross-MCC requests against the live API.
+- Verify persisted PDF/Excel files, monthly consolidation, and reports against
+  the supplied DocScanner PDF. Current exports are register-specific but are not
+  certified as matching the missing reference layout.
+- Capture Manager desktop/mobile, farmer entry/edit, roster, finalized-register,
+  and export-action screenshots.
+- Run existing Mode A and Collector regression suites, the production build,
+  and `git diff --check`.

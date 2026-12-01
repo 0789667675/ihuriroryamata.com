@@ -207,7 +207,7 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
             </p>
           </div>
           <div className="mcc-hero-actions">
-            {!isModeB && !isApproved && !confirmApproveOpen && (
+            {!isApproved && !confirmApproveOpen && (
               <button
                 type="button"
                 className="mcc-btn mcc-btn-success"
@@ -269,13 +269,13 @@ export default function MCCUkwezi({ settings, onNavigateTab, lang }: MCCUkweziPr
             </div>
             <p style={{ margin: '4px 0 0' }}>
               {isEn
-                ? 'Finalization is blocked until the Manager register, Collector confirmation, and Manager confirmation are supported by the backend. No single approval will finalize this period.'
-                : 'Kwemeza burundu bihagaritswe kugeza igihe ifishi y\'abaruramari, kwemezwa n\'umucunda, n\'kwemezwa n\'umuyobozi bishyizwe mu buryo bwizewe. Nta kwemeza rimwe rizatangaza iki gihe cyemejwe.'}
+                ? 'Farmer period registers are managed separately in the MCC and do not require Collector approval or import daily farmer milk.'
+                : 'Ibaruramari ry\'aborozi ry’iminsi 15 rikorerwa ukwaryo muri MCC; ntirisaba kwemezwa n’umucunda kandi ntirikura amata mu makuru ya buri munsi.'}
             </p>
           </div>
         )}
 
-        {confirmApproveOpen && !isModeB && (
+        {confirmApproveOpen && (
           <div className="mcc-alert-info" style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <span>
               {isEn

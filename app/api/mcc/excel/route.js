@@ -17,10 +17,18 @@ export async function GET(request) {
     const params = new URL(request.url).searchParams;
     const documentType = params.get('documentType') || 'consolidated_collector_payroll';
     const now = new Date();
+    const rawYear = params.get('year');
+    const rawMonth = params.get('month');
     const year = Number(params.get('year')) || now.getFullYear();
     const month = Number(params.get('month')) || (now.getMonth() + 1);
     const periodType = params.get('periodType') || 'first-half';
     const collectorId = params.get('collectorId') ? Number(params.get('collectorId')) : null;
+    if (documentType === 'farmer_period_register'
+      && (!rawYear || !rawMonth || !params.get('periodType')
+        || !Number.isInteger(Number(rawYear)) || Number(rawYear) < 2000 || Number(rawYear) > 2100
+        || !Number.isInteger(Number(rawMonth)) || Number(rawMonth) < 1 || Number(rawMonth) > 12)) {
+      return NextResponse.json({ message: 'A valid year, month, and 15-day period are required.' }, { status: 400 });
+    }
 
     if (documentType === 'individual_farmer_statement') {
       return NextResponse.json({
@@ -33,7 +41,26 @@ export async function GET(request) {
     let excelBuffer;
     let filename = `MCC-${documentType}-${year}-${month}.xlsx`;
 
-    if (documentType === 'individual_collector_report') {
+    if (documentType === 'farmer_period_register') {
+      if (!collectorId) return NextResponse.json({ message: 'collectorId is required.' }, { status: 400 });
+      const register = await mccService.getFarmerPeriodRegister({
+        ownerUserId: user.id,
+        collectorId,
+        periodType,
+        year,
+        month,
+      });
+      if (!register.id) return NextResponse.json({ message: 'Save the farmer register before exporting it.' }, { status: 409 });
+      excelBuffer = await mccExcelService.generateFarmerPeriodRegisterExcel({
+        org,
+        register,
+        collector: register.collector,
+        entries: register.entries,
+      });
+      const safeCode = (register.collector.collectorCode || `collector-${collectorId}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+      filename = `MCC-Farmer-Register-${safeCode}-${year}-${month}-${periodType}-v${register.version}.xlsx`;
+
+    } else if (documentType === 'individual_collector_report') {
       if (!collectorId) return NextResponse.json({ message: 'collectorId is required.' }, { status: 400 });
       const reportData = await mccService.getIndividualCollectorUkweziReport({
         ownerUserId: user.id,

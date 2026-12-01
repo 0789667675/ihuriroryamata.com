@@ -10,6 +10,7 @@ interface MCCSettingsProps {
 export default function MCCSettings({ settings, onUpdateSettings, lang }: MCCSettingsProps) {
   const [accountingMode, setAccountingMode] = useState<'MODE_A' | 'MODE_B'>('MODE_A');
   const [farmerAccountingEnabled, setFarmerAccountingEnabled] = useState(false);
+  const [activateModeBRosterNow, setActivateModeBRosterNow] = useState(false);
   const [baseMilkPrice, setBaseMilkPrice] = useState('400');
   const [additionalRate, setAdditionalRate] = useState('0');
   const [transportRate, setTransportRate] = useState('0');
@@ -35,6 +36,7 @@ export default function MCCSettings({ settings, onUpdateSettings, lang }: MCCSet
     if (settings) {
       setAccountingMode(settings.accountingMode || 'MODE_A');
       setFarmerAccountingEnabled(Boolean(settings.farmerAccountingEnabled));
+      setActivateModeBRosterNow(false);
       setBaseMilkPrice(String(settings.baseMilkPrice || 400));
       setAdditionalRate(String(settings.additionalRate || 0));
       setTransportRate(String(settings.transportRate || 0));
@@ -72,6 +74,10 @@ export default function MCCSettings({ settings, onUpdateSettings, lang }: MCCSet
       await onUpdateSettings({
         accountingMode,
         farmerAccountingEnabled,
+        activateModeBRosterNow: accountingMode === 'MODE_B'
+          && settings?.accountingMode === 'MODE_B'
+          && !settings.modeBActivatedAt
+          && activateModeBRosterNow,
         baseMilkPrice: Number(baseMilkPrice),
         additionalRate: Number(additionalRate),
         transportRate: Number(transportRate),
@@ -193,11 +199,36 @@ export default function MCCSettings({ settings, onUpdateSettings, lang }: MCCSet
               </div>
               <p>
                 {isEn
-                  ? 'The MCC Manager prepares the eligible farmer schedule. The Collector and Manager both confirm it before finalization.'
-                  : 'Umuyobozi wa MCC ategura urutonde rw\'aborozi bemerewe. Umucunda n\'umuyobozi bombi barabyemeza mbere yo kurangiza.'}
+                  ? 'The MCC Manager enters completed 15-day farmer totals, manages deductions, and finalizes the MCC register.'
+                  : 'Umuyobozi wa MCC yinjiza igiteranyo cy’amata cy’iminsi 15, agakoresha ibyakuweho, kandi akarangiza ibaruramari rya MCC.'}
               </p>
             </div>
           </div>
+          {accountingMode === 'MODE_B'
+            && settings?.accountingMode === 'MODE_B'
+            && !settings.modeBActivatedAt && (
+              <div className="mcc-alert-info">
+                <div className="mcc-alert-title">
+                  {isEn ? 'Mode B activation date is not recorded' : 'Itariki yo gutangiza Mode B ntiyabitswe'}
+                </div>
+                <p>
+                  {isEn
+                    ? 'No historical assignment date will be inferred from farmer creation dates. Confirming below activates the current roster from today (Kigali time); earlier periods will remain without fabricated assignments.'
+                    : 'Nta tariki y\'amateka izavanwa ku itariki umworozi yanditsweho. Kwemeza hasi bitangiza urutonde rw\'uyu munsi; ibihe byashize ntibizahabwa assignments z\'ibihimbano.'}
+                </p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={activateModeBRosterNow}
+                    onChange={(event) => setActivateModeBRosterNow(event.target.checked)}
+                  />
+                  {' '}
+                  {isEn
+                    ? 'I confirm that Mode B starts for the current roster today.'
+                    : 'Nemeza ko Mode B itangirira ku rutonde rw\'uyu munsi.'}
+                </label>
+              </div>
+            )}
         </div>
 
         {/* Section 2: Milk Prices & Rates */}

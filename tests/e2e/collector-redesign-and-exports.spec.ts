@@ -346,6 +346,86 @@ test.describe('Collector Redesign & MCC Non-Duplicate Safe Exports', () => {
     if (!fs.existsSync(SCREENSHOT_DIR)) fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   });
 
+  test('deduction farmer scope controls are clear and responsive', async ({ page }, testInfo) => {
+    await installCollectorMocks(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/dashboard?tab=dashboard');
+    await expect(page.locator('.collector-kpi-grid')).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: /Ibyakuweho|Deductions/i }).first().click();
+
+    const scopeToggle = page.locator('.batch-mode-toggle');
+    const selectedMode = page.getByRole('radio', { name: 'Aborozi bahiswemo' });
+    const allMode = page.getByRole('radio', { name: 'Aborozi bose batarakurwaho' });
+    await expect(scopeToggle).toBeVisible();
+    await expect(selectedMode).toHaveAttribute('aria-checked', 'true');
+    await expect(allMode).toHaveAttribute('aria-checked', 'false');
+    await allMode.click();
+    await expect(allMode).toHaveAttribute('aria-checked', 'true');
+    await expect(selectedMode).toHaveAttribute('aria-checked', 'false');
+    await selectedMode.click();
+    await expect(selectedMode).toHaveAttribute('aria-checked', 'true');
+    await page.mouse.move(0, 0);
+    const stateColors = await Promise.all([selectedMode, allMode].map((button) => button.evaluate((element) => getComputedStyle(element).backgroundColor)));
+    expect(stateColors[0]).toBe('rgb(22, 129, 171)');
+    expect(stateColors[0]).not.toEqual(stateColors[1]);
+    const disabledCursor = await selectedMode.evaluate((button) => {
+      button.disabled = true;
+      const cursor = getComputedStyle(button).cursor;
+      button.disabled = false;
+      return cursor;
+    });
+    expect(disabledCursor).toBe('not-allowed');
+
+    await scopeToggle.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: testInfo.outputPath('deduction-farmer-selection-desktop.png'),
+      fullPage: false,
+    });
+
+    for (const width of [320, 375, 430, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const geometry = await scopeToggle.evaluate((element) => {
+        const group = element.getBoundingClientRect();
+        const buttons = Array.from(element.querySelectorAll('button')).map((button) => {
+          const rect = button.getBoundingClientRect();
+          return {
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            textClipped: button.scrollHeight > button.clientHeight,
+          };
+        });
+        return {
+          groupLeft: group.left,
+          groupRight: group.right,
+          groupWidth: element.clientWidth,
+          contentWidth: element.scrollWidth,
+          buttons,
+        };
+      });
+
+      expect(geometry.groupLeft, `Toggle starts offscreen at ${width}px`).toBeGreaterThanOrEqual(0);
+      expect(geometry.groupRight, `Toggle ends offscreen at ${width}px`).toBeLessThanOrEqual(width);
+      expect(geometry.contentWidth, `Toggle content overflows at ${width}px`).toBeLessThanOrEqual(geometry.groupWidth);
+      expect(geometry.buttons).toHaveLength(2);
+      expect(geometry.buttons[0].right, `Controls overlap at ${width}px`).toBeLessThanOrEqual(geometry.buttons[1].left);
+      for (const [index, button] of geometry.buttons.entries()) {
+        expect(button.left, `Button ${index} starts offscreen at ${width}px`).toBeGreaterThanOrEqual(geometry.groupLeft);
+        expect(button.right, `Button ${index} ends offscreen at ${width}px`).toBeLessThanOrEqual(geometry.groupRight);
+        expect(button.textClipped, `Button ${index} text is clipped at ${width}px`).toBe(false);
+      }
+
+      if (width === 375) {
+        await scopeToggle.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+        await page.screenshot({
+          path: testInfo.outputPath('deduction-farmer-selection-mobile.png'),
+          fullPage: false,
+        });
+      }
+    }
+  });
+
   test('Collector screens work smoothly with Framer Motion & zero overflow across mobile/tablet/desktop viewports', async ({ page }) => {
     test.setTimeout(180_000);
     const errors: string[] = [];

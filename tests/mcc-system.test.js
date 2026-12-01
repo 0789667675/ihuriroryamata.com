@@ -125,7 +125,7 @@ test('MCC Service: Mode A calculates Collector-only payroll without farmer requi
   assert.equal(periodData.totalNet, 172500); // 217500 - 45000
 });
 
-test('MCC Service: Mode B calculates Collector Payroll WITH optional farmer distribution', async () => {
+test('MCC Service: Mode B excludes daily farmer rows from farmer accounting but retains Collector totals', async () => {
   const mockRepo = {
     getSettings: async () => ({
       accountingMode: 'MODE_B',
@@ -160,25 +160,8 @@ test('MCC Service: Mode B calculates Collector Payroll WITH optional farmer dist
     repository: mockRepo,
   });
 
-  // Verify farmer distribution (independent Ejoheza deduction per farmer)
-  assert.equal(periodData.farmers.length, 2);
-  const f1 = periodData.farmers.find((f) => f.farmerId === 101);
-  assert.equal(f1.totalLiters, 60);
-  assert.equal(f1.grossAmount, 21000); // 60 * 350
-  assert.equal(f1.ejohezaRate, 50);
-  assert.equal(f1.ejohezaAmount, 3000); // 60 * 50
-  assert.equal(f1.otherDeductionsAmount, 1500); // Feed
-  assert.equal(f1.deductionsAmount, 4500); // 3000 (Ejoheza) + 1500 (other)
-  assert.equal(f1.netAmount, 16500); // 21000 - 4500
-
-  const f2 = periodData.farmers.find((f) => f.farmerId === 102);
-  assert.equal(f2.totalLiters, 80);
-  assert.equal(f2.grossAmount, 28000); // 80 * 350
-  assert.equal(f2.ejohezaRate, 50);
-  assert.equal(f2.ejohezaAmount, 4000); // 80 * 50
-  assert.equal(f2.otherDeductionsAmount, 0);
-  assert.equal(f2.deductionsAmount, 4000); // 4000 (Ejoheza) + 0
-  assert.equal(f2.netAmount, 24000); // 28000 - 4000
+  assert.deepEqual(periodData.farmers, []);
+  assert.equal(periodData.totalFarmerVolume, 0);
 
   // Collector payroll total combines all farmer deliveries with independent collector Ejoheza
   const col = periodData.collectors[0];
@@ -191,22 +174,33 @@ test('MCC Service: Mode B calculates Collector Payroll WITH optional farmer dist
   assert.equal(col.netAmount, 39000); // 49000 - 10000 (collector payroll does not double-deduct farmer deductions)
 });
 
-test('MCC Service: Mode B cannot be finalized by the legacy single-approval endpoint', async () => {
+test('MCC Service: Mode B keeps existing MCC period approval separate from farmer registers', async () => {
+  let savedPeriod;
   const mockRepo = {
-    getSettings: async () => ({ accountingMode: 'MODE_B', farmerAccountingEnabled: true }),
+    getSettings: async () => ({ accountingMode: 'MODE_B', farmerAccountingEnabled: true, baseMilkPrice: 400 }),
+    listCollectors: async () => [],
+    listDailyMilk: async () => [],
+    listFinancials: async () => [],
+    upsertAccountingPeriod: async (_ownerId, data) => {
+      savedPeriod = { id: 33, ...data };
+      return savedPeriod;
+    },
+    upsertPayrollRecord: async () => null,
+    recordAudit: async () => null,
+    listPayrollRecords: async () => [],
   };
 
-  await assert.rejects(
-    () => mccService.approvePeriod({
-      ownerUserId: 100,
-      actorId: 100,
-      periodType: 'first-half',
-      year: 2026,
-      month: 11,
-      repository: mockRepo,
-    }),
-    (error) => error.statusCode === 409 && error.code === 'MCC_MODE_B_DUAL_APPROVAL_REQUIRED'
-  );
+  const approved = await mccService.approvePeriod({
+    ownerUserId: 100,
+    actorId: 100,
+    periodType: 'first-half',
+    year: 2026,
+    month: 11,
+    repository: mockRepo,
+  });
+  assert.equal(approved.status, 'Approved');
+  assert.equal(savedPeriod.status, 'Approved');
+  assert.deepEqual(savedPeriod.snapshotData.farmers, []);
 });
 
 test('MCC Service: Approval freezes historical figures and prevents retroactive modifications', async () => {
@@ -602,8 +596,8 @@ test('Strict Protection: Collector account functionality remains isolated from M
 test('Permanent Ejoheza statutory deduction: 50 RWF/L calculated independently per entity without pooling', async () => {
   const mockRepo = {
     getSettings: async () => ({
-      accountingMode: 'MODE_B',
-      farmerAccountingEnabled: true,
+      accountingMode: 'MODE_A',
+      farmerAccountingEnabled: false,
       baseMilkPrice: 400,
       additionalRate: 0,
     }),
@@ -638,6 +632,7 @@ test('Permanent Ejoheza statutory deduction: 50 RWF/L calculated independently p
     periodType: 'first-half',
     year: 2026,
     month: 11,
+    includeFarmers: true,
     repository: mockRepo,
   });
 
@@ -916,7 +911,7 @@ test('MCC Account Privacy & Generic Product Language: Strict exclusion of compan
   assert.ok(settingsContent.includes('Collector-Only Accounting'), 'Settings must use neutral Collector-Only Accounting title');
   assert.ok(settingsContent.includes('Collector and Farmer Accounting'), 'Settings must use neutral Collector and Farmer Accounting title');
   assert.ok(settingsContent.includes('The collector prepares and manages their own farmer reports.'), 'Settings must describe collector-managed farmer reports for Mode A');
-  assert.ok(settingsContent.includes('The MCC Manager prepares the eligible farmer schedule.'), 'Settings must describe the MCC-managed register and two approvals for Mode B');
+  assert.ok(settingsContent.includes('The MCC Manager enters completed 15-day farmer totals'), 'Settings must describe the MCC-managed 15-day farmer register');
 });
 
 test('MCC Bulk Import: CSV auto-mapping and column normalization', async () => {
@@ -1311,8 +1306,8 @@ test('MCC Ukwezi Reporting: 20 collectors, 150 farmers, individual & overall PDF
 
   const mockRepo = {
     getSettings: async () => ({
-      accountingMode: 'MODE_B',
-      farmerAccountingEnabled: true,
+      accountingMode: 'MODE_A',
+      farmerAccountingEnabled: false,
       baseMilkPrice: 400,
       additionalRate: 0,
     }),

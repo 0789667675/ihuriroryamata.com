@@ -31,6 +31,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
   const [formBankName, setFormBankName] = useState('BK');
   const [formAccountNumber, setFormAccountNumber] = useState('');
   const [formStatus, setFormStatus] = useState<'active' | 'inactive'>('active');
+  const [formEffectiveDate, setFormEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -84,6 +85,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
     setFormBankName('BK');
     setFormAccountNumber('');
     setFormStatus('active');
+    setFormEffectiveDate(new Date().toISOString().slice(0, 10));
     setFormError('');
     setIsModalOpen(true);
   };
@@ -98,6 +100,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
     setFormBankName(f.bankName || 'BK');
     setFormAccountNumber(f.accountNumber || '');
     setFormStatus(f.status);
+    setFormEffectiveDate(new Date().toISOString().slice(0, 10));
     setFormError('');
     setIsModalOpen(true);
   };
@@ -124,6 +127,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
         bankName: formBankName.trim() || null,
         accountNumber: formAccountNumber.trim() || null,
         status: formStatus,
+        effectiveDate: formEffectiveDate,
       };
 
       const url = editingFarmer ? `/api/mcc/farmers/${editingFarmer.id}` : `/api/mcc/farmers`;
@@ -492,6 +496,18 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
                     placeholder="00045..."
                   />
                 </div>
+                <div className="mcc-form-field">
+                  <label className="mcc-label">{isEn ? 'Effective Date' : 'Itariki yatangira'}</label>
+                  <input
+                    type="date"
+                    className="mcc-input"
+                    value={formEffectiveDate}
+                    onChange={(e) => setFormEffectiveDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="mcc-form-row">
                 <div className="mcc-form-field">
                   <label className="mcc-label">{isEn ? 'Status' : 'Imiterere'}</label>
                   <select

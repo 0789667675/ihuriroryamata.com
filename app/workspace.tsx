@@ -74,6 +74,7 @@ import MCCFarmerCards from '@/components/mcc/mcc-farmer-cards';
 import MCCUkwezi from '@/components/mcc/mcc-ukwezi';
 import MCCReports from '@/components/mcc/mcc-reports';
 import MCCSettings from '@/components/mcc/mcc-settings';
+import MCCPeriodicRegister from '@/components/mcc/mcc-periodic-register';
 
 const sanitizeQueryParam = (val: unknown): string => {
   if (val === null || val === undefined) return '';
@@ -221,7 +222,7 @@ type FarmerHistory = {
   days: FarmerHistoryDay[];
 };
 
-type Tab = 'dashboard' | 'farmers' | 'centers' | 'milk' | 'deductions' | 'transport' | 'ukwezi' | 'settlements' | 'reports' | 'billing' | 'notifications' | 'settings' | 'accounts' | 'audit' | 'config' | 'system-health' | 'notifications-admin' | 'ifishi';
+type Tab = 'dashboard' | 'farmers' | 'centers' | 'milk' | 'deductions' | 'transport' | 'ukwezi' | 'settlements' | 'reports' | 'billing' | 'notifications' | 'settings' | 'accounts' | 'audit' | 'config' | 'system-health' | 'notifications-admin' | 'ifishi' | 'periodic';
 type SettlementRecord = SettlementHistoryRecord & { farmer_id?: number; farmer_name?: string; period_start?: string; period_end?: string; payment_method?: string; paymentMethod?: string };
 type SettlementData = { ok: boolean; periodStart: string; periodEnd: string; summary?: { retainedCount: number; retainedAmount: number; approvedCount: number }; retained?: Array<ReportFarmerRow & { retainedAmount: number }>; records?: SettlementRecord[]; data?: SettlementRecord[] };
 
@@ -353,6 +354,7 @@ const navigationIcons: Record<Tab, typeof Milk> = {
   'system-health': Gauge,
   'notifications-admin': BellRing,
   ifishi: BookOpen,
+  periodic: ClipboardList,
 };
 
 const collectorTabs: Array<{ id: Tab; label: string }> = [
@@ -372,6 +374,7 @@ const dairyTabs: Array<{ id: Tab; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'centers', label: 'Abacunda' },
   { id: 'farmers', label: "Aborozi b'Abacunda" },
+  { id: 'periodic', label: 'Ibaruramari ry’Aborozi' },
   { id: 'milk', label: 'Amata' },
   { id: 'deductions', label: 'Ibaruramari' },
   { id: 'settlements', label: "Payroll y'Abacunda" },
@@ -1168,6 +1171,8 @@ const visibleTabs = (isAdmin
           ? 'mccNavCollectors'
         : isDairy && item.id === 'farmers'
           ? 'mccNavFarmers'
+        : item.id === 'periodic'
+          ? 'mccPeriodicRegister'
         : isDairy && item.id === 'milk'
           ? 'mccNavMilk'
         : isDairy && item.id === 'deductions'
@@ -7354,6 +7359,9 @@ const visibleTabs = (isAdmin
             {tab === 'ukwezi' && !isAdmin ? renderUkwezi() : null}
             {tab === 'settlements' && (isCollector || isDairy) ? renderSettlements() : null}
             {tab === 'reports' && !isAdmin ? renderReports() : null}
+            {tab === 'periodic' && isDairy ? (
+              <MCCPeriodicRegister lang={publicLanguage.language} />
+            ) : null}
             {tab === 'billing' && !isAdmin ? renderBilling() : null}
             {tab === 'notifications' && !isAdmin ? <>{renderNotificationFilters()}{renderNotifications()}</> : null}
             {tab === 'settings' ? renderAccountSettings() : null}

@@ -168,8 +168,8 @@ function createLargeMccDataset() {
   const mockRepo = {
     async getSettings() {
       return {
-        accountingMode: 'MODE_B',
-        farmerAccountingEnabled: true,
+        accountingMode: 'MODE_A',
+        farmerAccountingEnabled: false,
         baseMilkPrice: 400,
         additionalRate: 0,
         organizationName: 'Koperative y’Aborozi ba Kijyambere ya Nyanza (MCC)',
