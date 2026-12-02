@@ -62,7 +62,7 @@ function readMigration(file) {
   return normalizeSql(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
 }
 
-test('every migration that creates a public table defines explicit grants in the same migration', () => {
+test('every migration that creates a public table defines explicit server-role access in the same migration', () => {
   const files = migrationFiles();
   assert.ok(files.length > 0, 'expected migration files in supabase/migrations');
 
@@ -82,10 +82,14 @@ test('every migration that creates a public table defines explicit grants in the
         `grant\\s+.+?\\s+on\\s+(?:public\\.)?${escapeRegExp(table)}\\s+to\\s+`,
         'i'
       );
+      const revokeRegex = new RegExp(
+        `revoke\\s+all\\s+on\\s+(?:public\\.)?${escapeRegExp(table)}\\s+from\\s+[^;]*\\bservice_role\\b`,
+        'i'
+      );
       assert.ok(
-        grantRegex.test(sql),
-        `${file}: table \`${table}\` is created without an explicit GRANT ... TO <role> in the same migration. ` +
-          'Add a least-privilege GRANT for service_role (never anon or authenticated).'
+        grantRegex.test(sql) || revokeRegex.test(sql),
+        `${file}: table \`${table}\` has no explicit server-role GRANT or REVOKE in the same migration. ` +
+          'Grant service_role only when the server-side service-role path needs access; never grant anon or authenticated.'
       );
       checkedTables++;
     }

@@ -890,6 +890,8 @@ test('daily collection accepts collector-scoped filtering and preserves owner as
     center: 'North Site',
     cursor: '30',
     limit: '30',
+    sortBy: 'farmerId',
+    sortDirection: 'desc',
     repository: { getDailyCollection: async (input) => { args = input; return expected; } },
   });
   assert.equal(result, expected);
@@ -908,6 +910,8 @@ test('daily collection requires an owned center and returns a bounded farmer cur
     centerId: '5',
     cursor: '30',
     limit: '30',
+    sortBy: 'farmerId',
+    sortDirection: 'desc',
     repository: { getDailyCollection: async (input) => { args = input; return expected; } },
   });
   assert.equal(result, expected);
@@ -924,6 +928,8 @@ test('Dairy daily collection selects owner-owned Abacunda directly without Colle
     centerId: 8,
     cursor: 900,
     limit: 25,
+    sortBy: 'farmerId',
+    sortDirection: 'desc',
   });
 
   assert.match(query.text, /f\.owner_user_id = \$1/);
@@ -987,6 +993,79 @@ test('daily collection rejects unknown sort fields and invalid sorted cursors be
   await assert.rejects(() => Milk.getDailyCollection({ ownerUserId: 77, accountType: 'COLLECTION_CENTER', centerId: 8, date: '2026-10-07', sortBy: 'name;drop table farmers', repository }), /unsupported daily collection sort field/i);
   await assert.rejects(() => Milk.getDailyCollection({ ownerUserId: 77, accountType: 'COLLECTION_CENTER', centerId: 8, date: '2026-10-07', sortBy: 'farmerName', sortDirection: 'asc', cursor: 'd1.invalid', repository }), /invalid daily collection cursor/i);
   assert.equal(reads, 0);
+});
+
+test('Collector daily collection defaults to recent delivery activity while MCC stays alphabetical', async () => {
+  let collectorOptions;
+  let mccOptions;
+  const expected = { farmers: [], summary: {}, farmerPagination: { nextCursor: null, hasMore: false } };
+  await Milk.getDailyCollection({
+    ownerUserId: 77,
+    date: '2026-10-15',
+    center: 'North Site',
+    repository: { getDailyCollection: async (input) => { collectorOptions = input; return expected; } },
+  });
+  await Milk.getDailyCollection({
+    ownerUserId: 77,
+    accountType: 'COLLECTION_CENTER',
+    centerId: 8,
+    date: '2026-10-15',
+    repository: { getDairyDailyCollection: async (input) => { mccOptions = input; return { farmers: [], summary: {}, center: { name: 'North Site' } }; } },
+  });
+
+  assert.equal(collectorOptions.sortBy, 'recentDelivery');
+  assert.equal(collectorOptions.sortDirection, 'desc');
+  assert.equal(mccOptions.sortBy, 'farmerName');
+  assert.equal(mccOptions.sortDirection, 'asc');
+});
+
+test('Collector recent-delivery cursor accepts nullable timestamps and preserves its sort scope', async () => {
+  let received;
+  const cursor = `d1.${Buffer.from(JSON.stringify({
+    sortBy: 'recentDelivery',
+    sortDirection: 'desc',
+    value: null,
+    id: 17,
+  }), 'utf8').toString('base64url')}`;
+  await Milk.getDailyCollection({
+    ownerUserId: 77,
+    date: '2026-10-15',
+    center: 'North Site',
+    cursor,
+    repository: { getDailyCollection: async (input) => { received = input; return {}; } },
+  });
+  assert.deepEqual(received.cursor, { value: null, id: 17 });
+});
+
+test('Collector recent-delivery query uses inserted timestamps, half-month boundaries, and a stable null-last cursor', async () => {
+  const statements = [];
+  await MilkRepository.getDailyCollection({
+    ownerUserId: 77,
+    date: '2026-10-16',
+    centerName: 'North Site',
+    sortBy: 'recentDelivery',
+    sortDirection: 'desc',
+    cursor: { value: '2026-10-20T10:15:00.000Z', id: 17 },
+    limit: 10,
+  }, async (text, values) => {
+    statements.push({ text, values });
+    if (text.includes('FROM collection_centers') && !text.includes('SELECT DISTINCT')) {
+      return { rows: [{ id: 5, name: 'North Site', owner_user_id: 77, pricePerLiter: 400, transportRatePerLiter: 0 }] };
+    }
+    if (text.includes('FROM collector_assignments')) return { rows: [] };
+    if (text.includes('SELECT DISTINCT')) return { rows: [{ name: 'North Site' }] };
+    if (text.includes('COUNT(DISTINCT f.id)')) return { rows: [{ totalFarmers: 0, presentCount: 0 }] };
+    if (text.includes('SELECT f.id AS "farmerId"')) return { rows: [] };
+    if (text.includes('FROM collection_center_prices')) return { rows: [] };
+    return { rows: [] };
+  }, async () => []);
+  const pageQuery = statements.find(({ text }) => text.includes('SELECT f.id AS "farmerId"'));
+  assert.match(pageQuery.text, /MAX\(activity\.created_at\)/);
+  assert.match(pageQuery.text, /date_trunc\('month', \$1::date\)::date \+ 15/);
+  assert.match(pageQuery.text, /recent_activity\.latest_delivery_at DESC NULLS LAST, f\.id ASC/);
+  assert.match(pageQuery.text, /recent_activity\.latest_delivery_at IS NULL/);
+  assert.match(pageQuery.text, /activity\.owner_user_id = f\.owner_user_id/);
+  assert.match(pageQuery.text, /activity\.farmer_id = f\.id/);
 });
 
 test('Collector daily search applies the same owner, center, identity, and session filters to totals and page rows', async () => {
@@ -1076,7 +1155,10 @@ test('Dairy daily service returns Abacunda aggregates without farmer rows or own
     },
   });
 
-  assert.deepEqual(received, { dairyUserId: 77, date: '2026-10-07', centerId: 8, cursor: null, limit: 10, search: '', session: 'all', deliveryStatus: 'all', collectorUserId: null });
+  assert.deepEqual(received, {
+    dairyUserId: 77, date: '2026-10-07', centerId: 8, cursor: null, limit: 10, search: '',
+    session: 'all', deliveryStatus: 'all', collectorUserId: null, sortBy: 'farmerName', sortDirection: 'asc',
+  });
   assert.equal(result.farmers[0].farmerName, 'Abacunda A');
   assert.equal(result.farmers[0].abacundaCount, 4);
   assert.equal(result.summary.totalFarmers, 4);

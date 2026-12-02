@@ -12,8 +12,9 @@ const { COLLECTOR_TABS, DAIRY_TABS } = require('../lib/workspace-navigation');
 
 const root = process.cwd();
 
-test('Mode B migration keeps effective MCC assignments and tenant-scoped registers without Collector approval dependencies', () => {
+test('Mode B keeps the original schema migration separate from the additive Collector review workflow', () => {
   const migration = fs.readFileSync(path.join(root, 'supabase/migrations/035_mcc_mode_b_period_register.sql'), 'utf8');
+  const reviewMigration = fs.readFileSync(path.join(root, 'supabase/migrations/036_mcc_farmer_register_collector_review.sql'), 'utf8');
 
   assert.match(migration, /mcc_farmer_assignments/);
   assert.match(migration, /effective_start/);
@@ -28,8 +29,16 @@ test('Mode B migration keeps effective MCC assignments and tenant-scoped registe
   assert.match(migration, /REVOKE ALL ON SEQUENCE .* FROM PUBLIC, anon, authenticated, service_role/);
   assert.doesNotMatch(migration, /COALESCE\(f\.created_at::date|CURRENT_DATE/);
   assert.doesNotMatch(migration, /IF NOT EXISTS/);
-  assert.doesNotMatch(migration, /collector_user_id|confirmations|approval_role|submitted_at|submitted_by/i);
+  assert.doesNotMatch(migration, /linked_collector_user_id|submitted_at|collector_confirmed_at/i);
   assert.match(migration, /ON DELETE RESTRICT/);
+  assert.match(reviewMigration, /linked_collector_user_id/);
+  assert.match(reviewMigration, /collector_assignments/);
+  assert.match(reviewMigration, /submitted_at/);
+  assert.match(reviewMigration, /collector_confirmed_at/);
+  assert.match(reviewMigration, /CollectorConfirmed/);
+  assert.match(reviewMigration, /ca\.dairy_user_id = NEW\.owner_user_id/);
+  assert.match(reviewMigration, /ca\.revoked_at IS NULL/);
+  assert.match(reviewMigration, /BEGIN;[\s\S]*COMMIT;/);
   for (const [table, policy] of [
     ['mcc_farmer_assignments', 'mcc_farmer_assignments_deny'],
     ['mcc_farmer_period_registers', 'mcc_farmer_registers_deny'],
@@ -50,6 +59,8 @@ test('Mode B assignments start only at explicit manager activation', () => {
   assert.match(repository, /if \(activationStartedNow\)/);
   assert.match(repository, /effective_start, effective_end, status, created_by/);
   assert.match(repository, /Farmer assignment cannot start before Mode B activation/);
+  assert.match(repository, /ON CONFLICT \(owner_user_id, mcc_farmer_id\)\s+WHERE status = 'active' AND effective_end IS NULL\s+DO NOTHING/);
+  assert.match(repository, /Activate the Mode B farmer roster in MCC Settings before adding farmers/);
 });
 
 test('Mode B farmer roster changes default to the Kigali accounting date', async () => {
@@ -58,6 +69,7 @@ test('Mode B farmer roster changes default to the Kigali accounting date', async
   let updatedFarmer;
   const repository = {
     getCollectorById: async () => ({ id: 7 }),
+    getSettings: async () => ({ accountingMode: 'MODE_B', modeBActivatedAt: expectedDate }),
     getFarmerById: async () => ({ id: 42, mccCollectorId: 7, status: 'active' }),
     createFarmer: async (_ownerId, input) => { createdFarmer = input; return { id: 42 }; },
     updateFarmer: async (_ownerId, _farmerId, input) => {
@@ -83,25 +95,147 @@ test('Mode B farmer roster changes default to the Kigali accounting date', async
   assert.equal(updatedFarmer.effectiveDate, expectedDate);
 });
 
+test('Mode B refuses to save a farmer without roster activation instead of creating an unassigned farmer', async () => {
+  let createCalls = 0;
+  await assert.rejects(
+    mccService.createFarmer({
+      ownerUserId: 99,
+      input: { name: 'New Farmer', mccCollectorId: 7 },
+      repository: {
+        getCollectorById: async (ownerUserId) => ownerUserId === 99 ? { id: 7 } : null,
+        getSettings: async () => ({ accountingMode: 'MODE_B', modeBActivatedAt: null }),
+        createFarmer: async () => { createCalls += 1; },
+      },
+    }),
+    (error) => error.code === 'MODE_B_ACTIVATION_REQUIRED' && error.statusCode === 409
+  );
+  assert.equal(createCalls, 0);
+});
+
+test('Mode B assignment query uses same-MCC collector and period-overlap bounds', () => {
+  const repository = fs.readFileSync(path.join(root, 'lib/repositories/mccRepository.js'), 'utf8');
+  const start = repository.indexOf('async listEligibleFarmerAssignments(');
+  const end = repository.indexOf('async getFarmerPeriodRegister(', start);
+  const query = repository.slice(start, end);
+
+  assert.match(query, /a\.owner_user_id = \$1/);
+  assert.match(query, /a\.mcc_collector_id = \$2/);
+  assert.match(query, /a\.effective_start <= \$4::date/);
+  assert.match(query, /a\.effective_end IS NULL OR a\.effective_end >= \$3::date/);
+  assert.match(query, /f\.owner_user_id = \$1/);
+});
+
+test('MCC farmer duplicate checks are serialized before persistence and assignment creation is idempotent', () => {
+  const repository = fs.readFileSync(path.join(root, 'lib/repositories/mccRepository.js'), 'utf8');
+  const start = repository.indexOf('async createFarmer(ownerUserId, data)');
+  const end = repository.indexOf('async updateFarmer(', start);
+  const create = repository.slice(start, end);
+
+  assert.ok(create.indexOf('SELECT id FROM public.users WHERE id = $1 FOR UPDATE')
+    < create.indexOf('SELECT id FROM public.mcc_farmers'));
+  assert.ok(create.indexOf('SELECT id FROM public.mcc_farmers')
+    < create.indexOf('INSERT INTO public.mcc_farmers'));
+  assert.match(create, /DUPLICATE_MCC_FARMER/);
+  assert.match(create, /INSERT INTO public\.mcc_farmer_assignments[\s\S]*?ON CONFLICT \(owner_user_id, mcc_farmer_id\)[\s\S]*?DO NOTHING/);
+});
+
+test('Farmer period register uses only assignments eligible for its requested MCC collector and dates', async () => {
+  const farmer = { id: 42, farmerCode: 'F-42', name: 'New Farmer' };
+  let requested;
+  const register = await mccService.getFarmerPeriodRegister({
+    ownerUserId: 99,
+    collectorId: 7,
+    periodType: 'second-half',
+    year: 2026,
+    month: 4,
+    repository: {
+      getSettings: async () => ({ accountingMode: 'MODE_B', modeBActivatedAt: '2026-04-01', baseMilkPrice: 400 }),
+      getCollectorById: async (ownerUserId, collectorId) => ownerUserId === 99 && collectorId === 7
+        ? { id: 7, name: 'Assigned Collector' }
+        : null,
+      getFarmerPeriodRegister: async () => null,
+      listEligibleFarmerAssignments: async (...args) => {
+        requested = args;
+        return [farmer];
+      },
+    },
+  });
+
+  assert.deepEqual(requested, [99, 7, '2026-04-16', '2026-04-30']);
+  assert.equal(register.collector.name, 'Assigned Collector');
+  assert.deepEqual(register.entries.map(({ mccFarmerId }) => mccFarmerId), [42]);
+});
+
 test('Mode B endpoints and navigation stay exclusively in the MCC account', () => {
   assert.equal(COLLECTOR_TABS.includes('periodic'), false);
+  assert.equal(COLLECTOR_TABS.includes('collector-register-review'), true);
   assert.equal(DAIRY_TABS.includes('periodic'), true);
 
   const routeFiles = [
     'app/api/mcc/farmer-period-register/route.js',
     'app/api/mcc/farmer-period-register/finalize/route.js',
+    'app/api/mcc/farmer-period-register/submit/route.js',
+    'app/api/mcc/farmer-period-register/reopen/route.js',
   ];
   for (const routeFile of routeFiles) {
     const source = fs.readFileSync(path.join(root, routeFile), 'utf8');
     assert.match(source, /requireAccountType\(user, 'COLLECTION_CENTER'\)/);
   }
-  for (const obsoleteRoute of [
-    'app/api/mcc/farmer-period-register/submit/route.js',
-    'app/api/mcc/farmer-period-register/collector-confirm/route.js',
-    'app/api/mcc/farmer-period-register/manager-confirm/route.js',
-  ]) {
-    assert.equal(fs.existsSync(path.join(root, obsoleteRoute)), false);
-  }
+  const collectorReview = fs.readFileSync(path.join(root, 'app/api/collector/farmer-period-register/route.js'), 'utf8');
+  const collectorConfirm = fs.readFileSync(path.join(root, 'app/api/collector/farmer-period-register/confirm/route.js'), 'utf8');
+  assert.match(collectorReview, /requireAccountType\(user, 'COLLECTOR'\)/);
+  assert.match(collectorConfirm, /requireAccountType\(user, 'COLLECTOR'\)/);
+  assert.match(fs.readFileSync(path.join(root, 'lib/repositories/mccRepository.js'), 'utf8'), /ca\.dairy_user_id = r\.owner_user_id AND ca\.collector_user_id = \$2/);
+});
+
+test('Manager submission and assigned Collector confirmation are separate versioned transitions', async () => {
+  const calls = [];
+  const repository = {
+    getSettings: async () => ({ accountingMode: 'MODE_B', farmerAccountingEnabled: true, modeBActivatedAt: '2026-01-01' }),
+    submitFarmerPeriodRegister: async (...args) => calls.push(['submit', ...args]),
+    listCollectorFarmerPeriodRegisters: async (...args) => { calls.push(['list', ...args]); return [{ id: 8 }]; },
+    confirmFarmerPeriodRegisterAsCollector: async (...args) => calls.push(['confirm', ...args]),
+  };
+  await mccService.submitFarmerPeriodRegister({
+    ownerUserId: 99, actorId: 99, registerId: 8, expectedVersion: 4, repository,
+  });
+  const visible = await mccService.listCollectorFarmerPeriodRegisters({ collectorUserId: 17, repository });
+  await mccService.confirmFarmerPeriodRegisterAsCollector({
+    collectorUserId: 17, registerId: 8, expectedVersion: 5, repository,
+  });
+
+  assert.deepEqual(visible, [{ id: 8 }]);
+  assert.deepEqual(calls, [
+    ['submit', 99, 99, 8, 4],
+    ['list', 17],
+    ['confirm', 17, 8, 5],
+  ]);
+  const repositorySource = fs.readFileSync(path.join(root, 'lib/repositories/mccRepository.js'), 'utf8');
+  assert.match(repositorySource, /status = 'Submitted', submitted_at = NOW\(\)/);
+  assert.match(repositorySource, /status = 'CollectorConfirmed', collector_confirmed_at = NOW\(\)/);
+  assert.match(repositorySource, /status !== 'Submitted'/);
+  assert.match(repositorySource, /status !== 'CollectorConfirmed'/);
+  assert.match(repositorySource, /submitted_at = NULL[\s\S]*collector_confirmed_at = NULL/);
+});
+
+test('Ibaruramari entries remain A–Z after combining persisted and newly eligible farmers', async () => {
+  const register = await mccService.getFarmerPeriodRegister({
+    ownerUserId: 99,
+    collectorId: 7,
+    periodType: 'first-half',
+    year: 2026,
+    month: 4,
+    repository: {
+      getSettings: async () => ({ accountingMode: 'MODE_B', farmerAccountingEnabled: true, modeBActivatedAt: '2026-01-01', baseMilkPrice: 400 }),
+      getCollectorById: async () => ({ id: 7, name: 'Group' }),
+      getFarmerPeriodRegister: async () => null,
+      listEligibleFarmerAssignments: async () => [
+        { id: 2, name: 'Zoe' },
+        { id: 1, name: 'Aline' },
+      ],
+    },
+  });
+  assert.deepEqual(register.entries.map(({ farmerName }) => farmerName), ['Aline', 'Zoe']);
 });
 
 test('New Mode B registers start with zero period totals and do not import daily milk or financial rows', async () => {

@@ -5,10 +5,12 @@ import MCCBulkImportModal from './mcc-bulk-import-modal';
 interface MCCCollectorsProps {
   onNavigateTab: (tab: string) => void;
   lang: 'rw' | 'en';
+  showReviewLink: boolean;
 }
 
-export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProps) {
+export default function MCCCollectors({ onNavigateTab, lang, showReviewLink }: MCCCollectorsProps) {
   const [collectors, setCollectors] = useState<MCCCollector[]>([]);
+  const [collectorAccounts, setCollectorAccounts] = useState<Array<{ collector_user_id: number; collector_name: string; collector_phone?: string | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -27,8 +29,11 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
   const [formCustomPrice, setFormCustomPrice] = useState('');
   const [formCustomAdditionalRate, setFormCustomAdditionalRate] = useState('');
   const [formStatus, setFormStatus] = useState<'active' | 'inactive'>('active');
+  const [formReviewAccountId, setFormReviewAccountId] = useState('');
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [reviewAccountError, setReviewAccountError] = useState('');
+  const [reviewAccountsLoading, setReviewAccountsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const isEn = lang === 'en';
@@ -56,6 +61,24 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
     loadCollectors();
   }, [search, statusFilter]);
 
+  useEffect(() => {
+    if (!showReviewLink) return;
+    const loadCollectorAccounts = async () => {
+      setReviewAccountsLoading(true);
+      try {
+        const response = await fetch('/api/collector-assignments?sortDirection=asc', { credentials: 'include' });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message || 'Failed to load assigned Collector accounts.');
+        setCollectorAccounts(Array.isArray(body) ? body : []);
+      } catch (error: any) {
+        setReviewAccountError(error?.message || 'Failed to load assigned Collector accounts.');
+      } finally {
+        setReviewAccountsLoading(false);
+      }
+    };
+    void loadCollectorAccounts();
+  }, [showReviewLink]);
+
   const openCreateModal = () => {
     setEditingCollector(null);
     setFormName('');
@@ -68,6 +91,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
     setFormCustomPrice('');
     setFormCustomAdditionalRate('');
     setFormStatus('active');
+    setFormReviewAccountId('');
     setFormError('');
     setIsModalOpen(true);
   };
@@ -84,6 +108,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
     setFormCustomPrice(col.customPricePerLiter !== null ? String(col.customPricePerLiter) : '');
     setFormCustomAdditionalRate(col.customAdditionalRate !== null ? String(col.customAdditionalRate) : '');
     setFormStatus(col.status);
+    setFormReviewAccountId(col.mccCollectorAccountUserId ? String(col.mccCollectorAccountUserId) : '');
     setFormError('');
     setIsModalOpen(true);
   };
@@ -108,6 +133,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
         customPricePerLiter: formCustomPrice ? Number(formCustomPrice) : null,
         customAdditionalRate: formCustomAdditionalRate ? Number(formCustomAdditionalRate) : null,
         status: formStatus,
+        ...(showReviewLink ? { mccCollectorAccountUserId: formReviewAccountId || null } : {}),
       };
 
       const url = editingCollector ? `/api/mcc/collectors/${editingCollector.id}` : `/api/mcc/collectors`;
@@ -350,6 +376,32 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
                   />
                 </div>
               </div>
+
+              {showReviewLink ? <div className="mcc-form-row">
+                <div className="mcc-form-field">
+                  <label className="mcc-label">{isEn ? 'Collector login for register review' : 'Konti y’umucunda izasuzuma ibaruramari'}</label>
+                  <select
+                    className="mcc-select"
+                    value={formReviewAccountId}
+                    onChange={(event) => setFormReviewAccountId(event.target.value)}
+                  >
+                    <option value="">{isEn ? 'Not linked' : 'Nta konti ihujwe'}</option>
+                    {collectorAccounts.map((account) => (
+                      <option key={account.collector_user_id} value={account.collector_user_id}>
+                        {account.collector_name}{account.collector_phone ? ` · ${account.collector_phone}` : ''}
+                      </option>
+                    ))}
+                    {formReviewAccountId && !collectorAccounts.some((account) => String(account.collector_user_id) === formReviewAccountId)
+                      ? <option value={formReviewAccountId}>{isEn ? 'Existing link (no longer active)' : 'Konti yari ihujwe (ntigikora)'}</option>
+                      : null}
+                  </select>
+                  <small>{isEn ? 'The login must already be actively assigned to this MCC.' : 'Iyo konti igomba kuba isanzwe ifitanye isano ikora na MCC.'}</small>
+                  {!reviewAccountsLoading && collectorAccounts.length === 0 && !reviewAccountError ? (
+                    <small role="status">{isEn ? 'No active Collector logins are assigned to this MCC yet.' : 'Nta konti y’Umucunda ikora irahuzwa na MCC.'}</small>
+                  ) : null}
+                  {reviewAccountError ? <small role="alert" className="mcc-alert-error">{reviewAccountError}</small> : null}
+                </div>
+              </div> : null}
 
               <div className="mcc-form-row">
                 <div className="mcc-form-field">

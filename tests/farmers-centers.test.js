@@ -106,7 +106,7 @@ test('creating a farmer with a selected center remains visible on the next owner
 
 test('farmer listing enforces bounded server-side keyset pagination and owner scope', async () => {
   assert.deepEqual(Farmers.normalizePaging({ limit: null }), {
-    search: '', center: '', cursor: null, limit: 50, sortBy: 'id', sortDirection: 'desc',
+    search: '', center: '', cursor: null, limit: 50, sortBy: 'name', sortDirection: 'asc',
   });
   let received;
   const expected = { data: [{ id: 30 }], pageSize: 25, nextCursor: '30', hasMore: true };
@@ -116,11 +116,16 @@ test('farmer listing enforces bounded server-side keyset pagination and owner sc
     center: 'North Site',
     cursor: '50',
     limit: '25',
+    sortBy: 'id',
+    sortDirection: 'desc',
     repository: { listFarmers: async (args) => { received = args; return expected; } },
   });
 
   assert.equal(result, expected);
   assert.deepEqual(received, { ownerUserId: 42, search: 'Mary', center: 'North Site', cursor: 50, limit: 25, sortBy: 'id', sortDirection: 'desc' });
+  assert.deepEqual(Farmers.normalizePaging({ limit: 50 }), {
+    search: '', center: '', cursor: null, limit: 50, sortBy: 'name', sortDirection: 'asc',
+  });
   await assert.rejects(() => Farmers.listFarmers({ ownerUserId: owner.id, limit: 101, repository: { listFarmers() {} } }), /between 1 and 100/i);
 });
 
@@ -131,6 +136,8 @@ test('farmer SQL applies owner, center, search, cursor, and limit as parameters'
     center: 'North Site',
     cursor: 90,
     limit: 40,
+    sortBy: 'id',
+    sortDirection: 'desc',
   });
 
   assert.match(query.text, /owner_user_id = \$1/);
@@ -140,6 +147,14 @@ test('farmer SQL applies owner, center, search, cursor, and limit as parameters'
   assert.match(query.text, /ORDER BY id DESC LIMIT \$5/);
   assert.deepEqual(query.values, [42, 'North Site', '%%_input%', 90, 41]);
   assert.ok(!query.text.includes('%_input'));
+});
+
+test('farmer SQL defaults to case-insensitive alphabetical ordering', () => {
+  const query = DomainRepository.buildFarmerListQuery({
+    ownerUserId: owner.id,
+    limit: 40,
+  });
+  assert.match(query.text, /ORDER BY LOWER\(BTRIM\(COALESCE\(name, ''\)\)\) ASC, id ASC/);
 });
 
 test('farmer SQL sorts globally with a stable composite cursor while combining search and center filters', () => {

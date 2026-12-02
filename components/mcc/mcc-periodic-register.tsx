@@ -36,6 +36,13 @@ type Register = {
   periodType: 'first-half' | 'second-half';
   collector?: { id: number; name: string; collectorCode?: string };
   entries: PeriodEntry[];
+  submittedAt?: string | null;
+  submittedByName?: string | null;
+  collectorConfirmedAt?: string | null;
+  collectorConfirmedByName?: string | null;
+  managerConfirmedAt?: string | null;
+  finalizedByName?: string | null;
+  history?: Array<{ action: string; actorId: number; actorName?: string | null; registerVersion: string | number; createdAt: string }>;
 };
 
 export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
@@ -133,6 +140,32 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
     }
   };
 
+  const submitRegister = async () => {
+    if (!register?.id || dirty) {
+      setError(isEn ? 'Save the latest changes before submitting.' : 'Bika impinduka ziheruka mbere yo kohereza.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch('/api/mcc/farmer-period-register/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ registerId: register.id, expectedVersion: register.version }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message || 'Action failed.');
+      setNotice(isEn ? 'Register submitted to the assigned Collector.' : 'Ibaruramari ryoherejwe ku mucunda wagenwe.');
+      await loadManager();
+    } catch (reason: any) {
+      setError(reason.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const finalizeRegister = async () => {
     if (!register?.id || dirty) {
       setError(isEn ? 'Save the latest changes before finalizing.' : 'Bika impinduka ziheruka mbere yo kurangiza.');
@@ -154,6 +187,29 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
       await loadManager();
     } catch (reason: any) {
       setError(reason.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reopenRegister = async () => {
+    if (!register?.id || dirty) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch('/api/mcc/farmer-period-register/reopen', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ registerId: register.id, expectedVersion: register.version }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message || 'Action failed.');
+      setNotice(isEn ? 'Review approval invalidated. The register is editable again.' : 'Icyemezo cyo gusuzuma cyakuweho. Ibaruramari rishobora kongera guhindurwa.');
+      await loadManager();
+    } catch (reason: any) {
+      setError(reason.message || 'Failed to reopen register.');
     } finally {
       setSaving(false);
     }
@@ -200,6 +256,25 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
               <strong>{register.status}</strong>
               <span> · v{register.version} · {register.startDate} – {register.endDate}</span>
             </div>
+            {register.submittedAt || register.collectorConfirmedAt || register.managerConfirmedAt ? (
+              <div className="mcc-alert-info" aria-label={isEn ? 'Register confirmation history' : 'Amateka yo kwemeza ibaruramari'}>
+                {register.submittedAt ? <span>{isEn ? 'Submitted' : 'Byoherejwe'}: {register.submittedByName || '—'} · {new Date(register.submittedAt).toLocaleString()}</span> : null}
+                {register.collectorConfirmedAt ? <span> · {isEn ? 'Collector confirmed' : 'Umucunda yemeje'}: {register.collectorConfirmedByName || '—'} · {new Date(register.collectorConfirmedAt).toLocaleString()}</span> : null}
+                {register.managerConfirmedAt ? <span> · {isEn ? 'Manager finalized' : 'Umuyobozi yarangije'}: {register.finalizedByName || '—'} · {new Date(register.managerConfirmedAt).toLocaleString()}</span> : null}
+              </div>
+            ) : null}
+            {register.history?.length ? (
+              <details className="mcc-alert-info">
+                <summary>{isEn ? 'Register history' : 'Amateka y’ibaruramari'}</summary>
+                <ol>
+                  {register.history.map((event, index) => (
+                    <li key={`${event.action}-${event.registerVersion}-${index}`}>
+                      {event.action.replace(/_/g, ' ')} · v{event.registerVersion} · {event.actorName || `#${event.actorId}`} · {new Date(event.createdAt).toLocaleString()}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            ) : null}
             <div className="mcc-table-wrap">
               <table className="mcc-table">
                 <thead><tr><th>{isEn ? 'Farmer / payment details' : 'Umworozi / amakuru y’ubwishyu'}</th><th>{isEn ? 'Period litres' : 'Litiro z’igihe'}</th><th>{isEn ? 'Gross' : 'Mbisi'}</th><th>Igipande</th><th>Avance</th><th>Ibindi</th><th>Ejoheza</th><th>{isEn ? 'Net payable' : 'Ayishyurwa'}</th><th>{isEn ? 'Notes' : 'Ibisobanuro'}</th></tr></thead>
@@ -224,7 +299,9 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
 
             <div className="mcc-hero-actions">
                 {register.status === 'Draft' ? <button className="mcc-btn mcc-btn-secondary" type="button" disabled={saving} onClick={() => void saveRegister()}>{saving ? '...' : (isEn ? 'Save draft' : 'Bika igishushanyo')}</button> : null}
-                {register.status === 'Draft' && register.id ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving || dirty} onClick={() => void finalizeRegister()}>{isEn ? 'Finalize register' : 'Rangira ibaruramari'}</button> : null}
+                {register.status === 'Draft' && register.id ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving || dirty} onClick={() => void submitRegister()}>{isEn ? 'Submit for Collector review' : 'Ohereza ku mucunda ngo asuzume'}</button> : null}
+                {['Submitted', 'CollectorConfirmed'].includes(register.status) ? <button className="mcc-btn mcc-btn-secondary" type="button" disabled={saving || dirty} onClick={() => void reopenRegister()}>{isEn ? 'Withdraw review and edit' : 'Hagarika isuzuma uhindure'}</button> : null}
+                {register.status === 'CollectorConfirmed' ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving || dirty} onClick={() => void finalizeRegister()}>{isEn ? 'Manager final confirmation' : 'Umuyobozi yemeze burundu'}</button> : null}
                 {register.id ? (
                   <>
                     <a className="mcc-btn mcc-btn-secondary" aria-disabled={dirty} href={dirty ? undefined : `/api/mcc/pdf?documentType=farmer_period_register&collectorId=${collectorId}&periodType=${periodType}&year=${year}&month=${month}`}>

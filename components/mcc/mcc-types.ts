@@ -25,6 +25,7 @@ export interface MCCOrgSettings {
 export interface MCCCollector {
   id: number;
   collectorCode: string;
+  mccCollectorAccountUserId?: number | null;
   name: string;
   nationalId: string | null;
   phone: string | null;

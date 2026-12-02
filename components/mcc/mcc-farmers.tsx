@@ -9,6 +9,17 @@ interface MCCFarmersProps {
   lang: 'rw' | 'en';
 }
 
+const getKigaliDate = () => {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Africa/Kigali',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${date.year}-${date.month}-${date.day}`;
+};
+
 export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, lang }: MCCFarmersProps) {
   const [farmers, setFarmers] = useState<MCCFarmer[]>([]);
   const [collectors, setCollectors] = useState<MCCCollector[]>([]);
@@ -31,7 +42,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
   const [formBankName, setFormBankName] = useState('BK');
   const [formAccountNumber, setFormAccountNumber] = useState('');
   const [formStatus, setFormStatus] = useState<'active' | 'inactive'>('active');
-  const [formEffectiveDate, setFormEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
+  const [formEffectiveDate, setFormEffectiveDate] = useState(getKigaliDate);
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -85,7 +96,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
     setFormBankName('BK');
     setFormAccountNumber('');
     setFormStatus('active');
-    setFormEffectiveDate(new Date().toISOString().slice(0, 10));
+    setFormEffectiveDate(getKigaliDate());
     setFormError('');
     setIsModalOpen(true);
   };
@@ -100,7 +111,7 @@ export default function MCCFarmers({ settings, onUpdateSettings, onNavigateTab, 
     setFormBankName(f.bankName || 'BK');
     setFormAccountNumber(f.accountNumber || '');
     setFormStatus(f.status);
-    setFormEffectiveDate(new Date().toISOString().slice(0, 10));
+    setFormEffectiveDate(getKigaliDate());
     setFormError('');
     setIsModalOpen(true);
   };
