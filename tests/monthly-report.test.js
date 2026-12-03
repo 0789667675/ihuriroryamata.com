@@ -1211,6 +1211,97 @@ test('monthly summary applies automatic Ejoheza without adding unsupported manua
   assert.equal(summary.farmerPayments[0].ifishiNetAmount, 5500);
 });
 
+test('Collector owner payout deducts own Ejoheza separately and excludes farmer Ejoheza from other deductions', async () => {
+  const farmer = {
+    farmerId: 7,
+    farmerName: 'Aline',
+    accountNumber: 'RW-001',
+    collectorUserId: 42,
+    totalVolume: 50,
+    grossAmount: 20000,
+    totalTransport: 500,
+    totalDeductions: 3500,
+    otherDeductions: 1000,
+    ejohezaDeductions: 2500,
+    netAmount: 16000,
+    transportIsComplete: true,
+    milkValueComplete: true,
+  };
+  const summary = await Reports.getSummary({
+    ownerUserId: 42,
+    query: { startDate: '2026-10-01', endDate: '2026-10-15', periodType: 'first-half' },
+    repository: reportRepository({
+      getUserProfile: async (id) => ({ id, name: 'Collector A', accountType: 'COLLECTOR' }),
+      getFarmerTotals: async () => [farmer],
+      getCollectorEntries: async () => [{ date: '2026-10-01', volumeLiters: 100, effectiveVolumeLiters: 100, pricePerLiter: 400, status: 'valid' }],
+      getFarmerValidLitersByDate: async () => new Map([['2026-10-01', 50]]),
+      getOwnerIfishiHistory: async () => [{ validVolumeLiters: 100, pricePerLiter: 400, grossAmount: 40000 }],
+    }),
+  });
+
+  assert.equal(summary.totalFarmerEjoheza, 2500);
+  assert.equal(summary.totalCollectorEjoheza, 5000);
+  assert.equal(summary.totalEjoheza, 7500);
+  assert.equal(summary.totalDeductionsMonth, 8500);
+  assert.equal(summary.totalOther, 1000);
+  assert.equal(summary.collectorFarmerDeductions, 3500);
+  assert.equal(summary.collectorFarmerOtherDeductions, 1000);
+  assert.equal(summary.farmerDeductions, 1000);
+  assert.equal(summary.farmerOtherDeductions, 1000);
+  assert.equal(summary.nyirayoDeductionsAmount, 1000);
+  assert.equal(summary.nyirayoOperationalMargin, 16500);
+  assert.equal(summary.nyirayoTotalAfterOperations, 16500);
+  assert.equal(summary.collectorPayable, 15500);
+  assert.equal(summary.collectorPayableFromBreakdown, 15500);
+  assert.equal(summary.ownerSettlementRow.otherDeductions, 1000);
+  assert.equal(summary.ownerSettlementRow.ejohezaDeductions, 5000);
+  assert.equal(summary.ownerSettlementRow.netAmount, 16500);
+});
+
+test('Collection Center reports farmer Ejoheza under Collector totals without charging the center itself', async () => {
+  const farmer = {
+    farmerId: 7,
+    farmerName: 'Aline',
+    collectorUserId: 99,
+    totalVolume: 50,
+    grossAmount: 20000,
+    totalTransport: 0,
+    totalDeductions: 3500,
+    otherDeductions: 1000,
+    ejohezaDeductions: 2500,
+    netAmount: 16500,
+    milkValueComplete: true,
+  };
+  const summary = await Reports.getSummary({
+    ownerUserId: 77,
+    query: { startDate: '2026-10-01', endDate: '2026-10-15', periodType: 'first-half' },
+    repository: reportRepository({
+      accountType: 'COLLECTION_CENTER',
+      getUserProfile: async (id) => ({ id, name: 'Center A', accountType: 'COLLECTION_CENTER' }),
+      getFarmerTotals: async () => [farmer],
+      getPeriodTotals: async () => ({ totalMorning: 50, totalEvening: 0, totalVolume: 50, totalAmount: 20000 }),
+      getTotalDeductions: async () => 3500,
+      getDairyCollectorTotals: async () => [{
+        collectorUserId: 99,
+        collectorName: 'Collector A',
+        totalVolume: 50,
+        grossAmount: 20000,
+      }],
+    }),
+  });
+
+  assert.equal(summary.totalFarmerEjoheza, 2500);
+  assert.equal(summary.totalCollectorEjoheza, 0);
+  assert.equal(summary.totalEjoheza, 2500);
+  assert.equal(summary.totalOther, 1000);
+  assert.equal(summary.totalDeductionsMonth, 3500);
+  assert.equal(summary.netRevenueMonth, 16500);
+  assert.equal(summary.collectorSettlementRows[0].ejohezaDeductions, 2500);
+  assert.equal(summary.collectorSettlementRows[0].otherDeductions, 1000);
+  assert.equal(summary.ownerSettlementRow.otherDeductions, 0);
+  assert.equal(summary.ownerSettlementRow.ejohezaDeductions, undefined);
+});
+
 test('milk loss query remains date-, farmer-, collector-, and owner-scoped', () => {
   const losses = ReportRepository.buildMilkLossRecordsQuery({
     ownerUserId: 42,
@@ -1337,12 +1428,13 @@ test('Collector settlement routes expose the negative farmer-net shortfall separ
   assert.equal(accounting.negativeFarmerCount, 2);
   assert.equal(accounting.accountRoutedPayable, 600910);
   assert.equal(accounting.ownerListRoutedPayable, 432638);
-  assert.equal(summary.nyirayoOperationalMargin, 1798712);
-  assert.equal(summary.nyirayoTotalAfterOperations, 2231350);
+  assert.equal(summary.nyirayoOperationalMargin, 1533462);
+  assert.equal(summary.totalCollectorEjoheza, 265250);
+  assert.equal(summary.nyirayoTotalAfterOperations, 1966100);
   assert.equal(accounting.accountRoutedPayable + accounting.ownerListRoutedPayable, accounting.expectedFarmerPayable);
   assert.equal(accounting.expectedFarmerPayable - accounting.negativeFarmerNetBalance, accounting.signedFarmerNetBalance);
   assert.equal(accounting.accountRoutedPayable + accounting.ownerListRoutedPayable - accounting.signedFarmerNetBalance, 710260);
-  assert.equal(summary.ownerGeneratedGross - summary.nyirayoTotalAfterOperations - accounting.accountRoutedPayable, -710260);
+  assert.equal(summary.ownerGeneratedGross - summary.nyirayoTotalAfterOperations - accounting.accountRoutedPayable, -445010);
 });
 
 test('Collector owner total never substitutes assigned farmer milk when no owner entry exists', async () => {
@@ -1692,8 +1784,8 @@ test('Igenzura rya Nyirayo: computes signed base difference (-499,000 RWF), pres
   assert.equal(summary.unaccountedFarmersPool, 288000);
 
   // 3. Operational margin and Total after operations
-  assert.equal(summary.nyirayoOperationalMargin, -472000); // -499,000 + 18,000 + 9,000
-  assert.equal(summary.nyirayoTotalAfterOperations, -184000); // -472,000 + 288,000
+  assert.equal(summary.nyirayoOperationalMargin, -498050); // -499,000 + 18,000 + 9,000 - 26,050 Ejoheza
+  assert.equal(summary.nyirayoTotalAfterOperations, -210050); // -498,050 + 288,000
 
   // 4. Farmer Ledger integrity: all farmers retain full payables
   const acct = summary.settlementAccounting;
@@ -1710,8 +1802,8 @@ test('Igenzura rya Nyirayo: computes signed base difference (-499,000 RWF), pres
   assert.equal(acct.ownerGrossReconciliation.transportAmount, 18000);
   assert.equal(acct.ownerGrossReconciliation.farmerDeductions, 9000);
   assert.equal(acct.ownerGrossReconciliation.retainedNoAccountFarmerAmount, 288000);
-  assert.equal(acct.ownerGrossReconciliation.operationalMargin, -472000);
-  assert.equal(acct.ownerGrossReconciliation.totalAfterOperations, -184000);
+  assert.equal(acct.ownerGrossReconciliation.operationalMargin, -498050);
+  assert.equal(acct.ownerGrossReconciliation.totalAfterOperations, -210050);
 
   // 6. Collector settlement row pass-through
   const row = summary.collectorSettlementRow;
@@ -1721,8 +1813,8 @@ test('Igenzura rya Nyirayo: computes signed base difference (-499,000 RWF), pres
   assert.equal(row.transportAmount, 18000);
   assert.equal(row.farmerDeductions, 9000);
   assert.equal(row.retainedNoAccountFarmerAmount, 288000);
-  assert.equal(row.nyirayoOperationalMargin, -472000);
-  assert.equal(row.nyirayoTotalAfterOperations, -184000);
+  assert.equal(row.nyirayoOperationalMargin, -498050);
+  assert.equal(row.nyirayoTotalAfterOperations, -210050);
 });
 
 test('Area A (Farmer Accounting) and Area B (Nyirayo Accounting) strictly separate 35,370 RWF deductions/transport gap and owner-name list routing', async () => {
@@ -1800,9 +1892,9 @@ test('Area A (Farmer Accounting) and Area B (Nyirayo Accounting) strictly separa
   assert.equal(summary.nyirayoMilkDifference, -499000); // 208,400 - 707,400 = -499,000 (signed, never zeroed out)
   assert.equal(summary.nyirayoTransportAmount, 23370);
   assert.equal(summary.nyirayoDeductionsAmount, 12000);
-  assert.equal(summary.nyirayoOwnAccountingBalance, -463630); // -499,000 + 23,370 + 12,000 = -463,630
+  assert.equal(summary.nyirayoOwnAccountingBalance, -489680); // -499,000 + 23,370 + 12,000 - 26,050 Ejoheza
   assert.equal(summary.ownerNameListFarmerSettlementAmount, 284000); // Custodial funds under Owner-name list
-  assert.equal(summary.nyirayoTotalWithOwnerList, -179630); // -463,630 + 284,000 = -179,630
+  assert.equal(summary.nyirayoTotalWithOwnerList, -205680); // -489,680 + 284,000 = -205,680
 
   // Settlement reconciliation checks
   const acct = summary.settlementAccounting;
@@ -1814,9 +1906,9 @@ test('Area A (Farmer Accounting) and Area B (Nyirayo Accounting) strictly separa
   assert.equal(acct.ownerGrossReconciliation.nyirayoRecordedMilkValue, 208400);
   assert.equal(acct.ownerGrossReconciliation.farmersComparisonMilkValue, 707400);
   assert.equal(acct.ownerGrossReconciliation.nyirayoMilkDifference, -499000);
-  assert.equal(acct.ownerGrossReconciliation.nyirayoOwnAccountingBalance, -463630);
+  assert.equal(acct.ownerGrossReconciliation.nyirayoOwnAccountingBalance, -489680);
   assert.equal(acct.ownerGrossReconciliation.ownerNameListFarmerSettlementAmount, 284000);
-  assert.equal(acct.ownerGrossReconciliation.nyirayoTotalWithOwnerList, -179630);
+  assert.equal(acct.ownerGrossReconciliation.nyirayoTotalWithOwnerList, -205680);
 });
 
 test('Closed Bank Accounting Equation for Collection Center: Direct Accounts + Owner Account Line = Total Buyer Money in Bank', async () => {

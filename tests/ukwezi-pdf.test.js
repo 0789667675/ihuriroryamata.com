@@ -124,6 +124,56 @@ test('Ukwezi PDF includes calculated farmer Ejoheza in the accounting statement'
   await parsed.destroy();
 });
 
+test('Collector PDF shows own Ejoheza as a separate deduction from the owner payment', async () => {
+  const generated = await renderUkweziPdf({
+    report: {
+      ...report,
+      ownerGeneratedGross: 40000,
+      ownerGeneratedVolume: 100,
+      collectorEjohezaAmount: 5000,
+      totalCollectorEjoheza: 5000,
+      collectorFarmerOtherDeductions: 1000,
+      farmerOtherDeductions: 1000,
+      nyirayoOperationalMargin: 16500,
+      nyirayoTotalAfterOperations: 16500,
+      retainedNoAccountFarmerAmount: 0,
+      settlementAccounting: {
+        ...report.settlementAccounting,
+        ownerGrossReconciliation: {
+          ownerGross: 40000,
+          farmerGross: 20000,
+          baseDifference: 20000,
+          transportAmount: 500,
+          farmerDeductions: 1000,
+          farmerOtherDeductions: 1000,
+          farmerEjoheza: 2500,
+          ownerEjoheza: 5000,
+          retainedNoAccountFarmerAmount: 0,
+          operationalMargin: 16500,
+          totalAfterOperations: 16500,
+        },
+      },
+    },
+    user: { id: 73, name: 'Collector', accountType: 'COLLECTOR' },
+    query: { month: '10', year: '2026', periodType: 'first-half', language: 'en' },
+  });
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const parsed = await pdfjs.getDocument({ data: new Uint8Array(generated) }).promise;
+  const pageTexts = [];
+  for (let pageNumber = 1; pageNumber <= parsed.numPages; pageNumber += 1) {
+    const page = await parsed.getPage(pageNumber);
+    const content = await page.getTextContent();
+    pageTexts.push(content.items.map((item) => item.str).join(' ').replace(/\s+/g, ' '));
+  }
+  const pdfText = pageTexts.join(' ');
+
+  assert.ok(pdfText.includes('Other farmer deductions (+)'));
+  assert.ok(pdfText.includes("Owner's Ejoheza (-)"));
+  assert.ok(pdfText.includes('16,500.00 RWF'));
+  assert.ok(pdfText.includes('5,000.00 RWF'));
+  await parsed.destroy();
+});
+
 test('Ukwezi PDF renderer handles an empty accounting period and renders settlement reconciliation', async () => {
   const emptyReport = {
     ...report,
@@ -512,6 +562,62 @@ test('Collection Center detail lists exclude zero and negative farmer payable ro
   assert.deepEqual(groups[0].farmers.map((farmer) => farmer.farmerId), [1]);
 });
 
+test('Collection Center PDF separates farmer Ejoheza from other deductions in Collector and farmer details', async () => {
+  const generated = await renderUkweziPdf({
+    report: {
+      rangeStart: '2026-10-01',
+      rangeEnd: '2026-10-15',
+      totalVolume: 50,
+      totalRevenueMonth: 20000,
+      totalDeductionsMonth: 3500,
+      totalOther: 1000,
+      totalFarmerEjoheza: 2500,
+      netRevenueMonth: 16500,
+      collectorSettlementRows: [{
+        collectorUserId: 99,
+        name: 'Collector A',
+        collectorName: 'Collector A',
+        totalVolume: 50,
+        grossAmount: 20000,
+        adjustments: 0,
+        ejohezaDeductions: 2500,
+        otherDeductions: 1000,
+        netAmount: 20000,
+        farmers: [{
+          farmerId: 7,
+          farmerName: 'Aline',
+          totalVolume: 50,
+          validVolumeLiters: 50,
+          pricePerLiter: 400,
+          grossAmount: 20000,
+          totalDeductions: 3500,
+          otherDeductions: 1000,
+          ejohezaDeductions: 2500,
+          netAmount: 16500,
+        }],
+      }],
+    },
+    user: { id: 77, name: 'Center A', accountType: 'COLLECTION_CENTER' },
+    query: { month: '10', year: '2026', periodType: 'first-half', language: 'en' },
+  });
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const parsed = await pdfjs.getDocument({ data: new Uint8Array(generated) }).promise;
+  const pageTexts = [];
+  for (let pageNumber = 1; pageNumber <= parsed.numPages; pageNumber += 1) {
+    const page = await parsed.getPage(pageNumber);
+    const content = await page.getTextContent();
+    pageTexts.push(content.items.map((item) => item.str).join(' ').replace(/\s+/g, ' '));
+  }
+  const pdfText = pageTexts.join(' ');
+
+  assert.ok(pdfText.includes('Other deductions'));
+  assert.ok(pdfText.includes('Ejoheza (RWF)'));
+  assert.ok(pdfText.includes('Other farmer deductions'));
+  assert.ok(/\b2,500(?:\.00)?\b/.test(pdfText));
+  assert.ok(/\b1,000(?:\.00)?\b/.test(pdfText));
+  await parsed.destroy();
+});
+
 test('Ukwezi owner summary preserves the established formula and exposes a distribution difference', () => {
   const summary = getOwnerAccountingSummary({
     ownerGeneratedGross: 5000,
@@ -540,6 +646,7 @@ test('Ukwezi owner summary preserves the established formula and exposes a distr
     initialDifference: 1000,
     transport: 200,
     deductions: 300,
+    ownerEjoheza: null,
     noAccountAmount: 400,
     workIncome: 1500,
     finalOwnerTotal: 1900,
