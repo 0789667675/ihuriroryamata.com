@@ -441,21 +441,22 @@ test('collector report reconciles historical milk, farmer payable, transport, de
   assert.equal(settlement.collectorFarmerMilkValue, 34000);
   assert.equal(settlement.collectorSurplusLiters, 5);
   assert.equal(settlement.collectorSurplusAmount, 2000);
-  assert.equal(settlement.collectorPayable, 6000);
-  assert.equal(settlement.collectorPayableFromBreakdown, 6000);
+  assert.equal(settlement.ejohezaDeductions, 4500);
+  assert.equal(settlement.collectorPayable, 0);
+  assert.equal(settlement.collectorPayableFromBreakdown, 0);
   assert.equal(settlement.isReconciled, true);
   assert.equal(summary.ownerGeneratedGross, 36000);
   assert.equal(summary.ownerGeneratedVolume, 90);
   assert.equal(summary.totalRevenueMonth, 36000);
-  assert.equal(summary.totalDeductionsMonth, 1500);
-  assert.equal(summary.netRevenueMonth, 6000);
+  assert.equal(summary.totalDeductionsMonth, 6000);
+  assert.equal(summary.netRevenueMonth, 0);
   assert.equal(summary.ownerSettlementRow.name, 'Collector A');
   assert.equal(summary.ownerSettlementRow.totalVolume, 90);
   assert.equal(summary.ownerSettlementRow.grossAmount, 36000);
   assert.equal(summary.ownerSettlementRow.totalDeductions, 34000);
   assert.equal(summary.ownerSettlementRow.otherDeductions, 1500);
   assert.equal(summary.ownerSettlementRow.farmerPayable, 30000);
-  assert.equal(summary.ownerSettlementRow.netAmount, 6000);
+  assert.equal(summary.ownerSettlementRow.netAmount, 1500);
   assert.equal(summary.ownerSettlementRow.isOwner, true);
 });
 
@@ -500,10 +501,10 @@ test('Ukwezi owner settlement prices only owner milk and reconciles farmer payab
   assert.equal(summary.ownerSettlementRow.totalDeductions, 7600);
   assert.equal(summary.ownerSettlementRow.otherDeductions, 0);
   assert.equal(summary.ownerSettlementRow.farmerPayable, 7600);
-  assert.equal(summary.ownerSettlementRow.netAmount, 12400);
+  assert.equal(summary.ownerSettlementRow.netAmount, 9900);
   assert.equal(summary.collectorFarmerMilkValue, 7600);
   assert.equal(summary.collectorSurplusAmount, 12400);
-  assert.equal(summary.collectorPayable, 12400);
+  assert.equal(summary.collectorPayable, 9900);
   assert.equal(summary.collectorFarmerTransport, 0);
   assert.equal(summary.collectorIsReconciled, true);
 });
@@ -980,7 +981,7 @@ test('Collector farmer transport uses the rate snapshot stored on each milk reco
   assert.equal(legacyRow.netAmount, null);
 });
 
-test('active deduction queries whitelist supported farmer deduction types', () => {
+test('active deduction queries whitelist manual types while automatic Ejoheza is calculated from eligible litres', () => {
   const farmerQuery = ReportRepository.buildFarmerTotalsQuery({
     ownerUserId: 42,
     rangeStart: '2026-06-01',
@@ -992,17 +993,18 @@ test('active deduction queries whitelist supported farmer deduction types', () =
     rangeEnd: '2026-06-15',
   });
 
-  for (const query of [farmerQuery, deductionQuery]) {
-    assert.doesNotMatch(query.text, /ejoheza/i);
-  }
+  assert.match(farmerQuery.text, /ejoheza_eligible_volume/);
+  assert.match(farmerQuery.text, /SUM\(d\.amount\)/);
   assert.match(deductionQuery.text, /LOWER\(BTRIM\(d\.type\)\) IN \('other', 'advance', 'umwenda', 'igipande'\)/);
+  assert.doesNotMatch(deductionQuery.text, /ejoheza/i);
 });
 
-test('active farmer totals omit unsupported deduction categories', () => {
+test('active farmer totals combine supported manual deductions with automatic Ejoheza', () => {
   const farmer = ReportRepository.mapFarmerRow({
     farmerId: 7,
     farmerName: 'Aline',
     totalVolume: 20,
+    ejohezaEligibleVolume: 20,
     originalVolume: 22,
     lostVolume: 2,
     grossAmount: 8000,
@@ -1014,17 +1016,168 @@ test('active farmer totals omit unsupported deduction categories', () => {
     totalUmwenda: 0,
     totalIgipande: 300,
   });
-  assert.equal(farmer.totalDeductions, 1300);
+  assert.equal(farmer.totalDeductions, 2300);
   assert.equal(farmer.igipandeDeductions, 300);
-  assert.equal(Object.hasOwn(farmer, 'ejohezaDeductions'), false);
-  assert.equal(farmer.ifishiTotalDeductions, 1300);
-  assert.equal(farmer.netAmount, 6200);
-  assert.equal(farmer.ifishiNetAmount, 6200);
+  assert.equal(farmer.ejohezaDeductions, 1000);
+  assert.equal(farmer.ifishiTotalDeductions, 2300);
+  assert.equal(farmer.netAmount, 5200);
+  assert.equal(farmer.ifishiNetAmount, 5200);
   assert.equal(farmer.originalVolume, 22);
   assert.equal(farmer.lostVolume, 2);
 });
 
-test('monthly summary omits unsupported deduction categories', async () => {
+test('100 eligible litres calculate 5,000 RWF separately for farmers and Collectors', async () => {
+  const farmer = ReportRepository.mapFarmerRow({
+    farmerId: 7,
+    farmerName: 'Aline',
+    totalVolume: 100,
+    ejohezaEligibleVolume: 100,
+    grossAmount: 40000,
+    pricedVolumeAmount: 40000,
+    totalDeductions: 0,
+    totalTransport: 0,
+    transportIncompleteCount: 0,
+    unpricedValidCount: 0,
+  });
+  const collectorFor = async (liters) => Reports.calculateCollectorBalanceSheet({
+    collectorUserId: 42,
+    rangeStart: '2026-06-01',
+    rangeEnd: '2026-06-15',
+    farmerTotals: [],
+    repository: {
+      getCollectorEntries: async () => [{
+        date: '2026-06-01',
+        volumeLiters: liters,
+        effectiveVolumeLiters: liters,
+        pricePerLiter: 400,
+        status: 'valid',
+      }],
+      getFarmerValidLitersByDate: async () => new Map(),
+    },
+  });
+
+  const collector100 = await collectorFor(100);
+  const collector75 = await collectorFor(75);
+  assert.equal(farmer.ejohezaDeductions, 5000);
+  assert.equal(collector100.collectorEjohezaAmount, 5000);
+  assert.equal(collector75.collectorEjohezaAmount, 3750);
+});
+
+test('zero eligible farmer and Collector litres produce zero Ejoheza', async () => {
+  const farmer = ReportRepository.mapFarmerRow({
+    farmerId: 7,
+    farmerName: 'Aline',
+    totalVolume: 0,
+    ejohezaEligibleVolume: 0,
+    grossAmount: 0,
+    pricedVolumeAmount: 0,
+    totalDeductions: 0,
+    totalTransport: 0,
+    transportIncompleteCount: 0,
+    unpricedValidCount: 0,
+  });
+  const collector = await Reports.calculateCollectorBalanceSheet({
+    collectorUserId: 42,
+    rangeStart: '2026-06-01',
+    rangeEnd: '2026-06-15',
+    farmerTotals: [],
+    repository: {
+      getCollectorEntries: async () => [],
+      getFarmerValidLitersByDate: async () => new Map(),
+    },
+  });
+
+  assert.equal(farmer.ejohezaDeductions, 0);
+  assert.equal(collector.collectorEjohezaAmount, 0);
+});
+
+test('15-day and monthly summaries total farmer and Collector Ejoheza independently', async () => {
+  const farmer = ReportRepository.mapFarmerRow({
+    farmerId: 7,
+    farmerName: 'Aline',
+    totalVolume: 100,
+    ejohezaEligibleVolume: 100,
+    grossAmount: 40000,
+    pricedVolumeAmount: 40000,
+    totalDeductions: 0,
+    totalTransport: 0,
+    transportIncompleteCount: 0,
+    unpricedValidCount: 0,
+  });
+  const repository = reportRepository({
+    entries: [{
+      date: '2026-06-05',
+      volumeLiters: 100,
+      effectiveVolumeLiters: 100,
+      pricePerLiter: 400,
+      status: 'valid',
+    }],
+    getTotalDeductions: async () => 0,
+    getFarmerTotals: async () => [farmer],
+    getFarmerValidLitersByDate: async () => new Map([['2026-06-05', 100]]),
+    getPeriodTotals: async () => ({ totalVolume: 100, totalAmount: 40000 }),
+  });
+  const getSummary = (query) => Reports.getSummary({
+    ownerUserId: 42,
+    query,
+    repository,
+  });
+  const halfMonth = await getSummary({ periodType: 'first-half', month: 6, year: 2026 });
+  const monthly = await getSummary({ periodType: 'monthly', month: 6, year: 2026 });
+
+  for (const summary of [halfMonth, monthly]) {
+    assert.equal(summary.totalFarmerEjoheza, 5000);
+    assert.equal(summary.totalCollectorEjoheza, 5000);
+    assert.equal(summary.totalEjoheza, 10000);
+  }
+  assert.deepEqual([halfMonth.rangeStart, halfMonth.rangeEnd], ['2026-06-01', '2026-06-15']);
+  assert.deepEqual([monthly.rangeStart, monthly.rangeEnd], ['2026-06-01', '2026-06-30']);
+});
+
+test('approved farmer settlement history is not silently recalculated as new Ejoheza', async () => {
+  let queryText = '';
+  let queryValues = [];
+  const [farmer] = await ReportRepository.getFarmerTotals({
+    ownerUserId: 42,
+    rangeStart: '2026-06-01',
+    rangeEnd: '2026-06-15',
+    ejohezaAccountingHistory: [{
+      history_type: 'settlement',
+      period_start: '2026-06-01',
+      period_end: '2026-06-15',
+      collector_user_id: 42,
+      farmer_id: 7,
+      details: {},
+    }],
+    runQuery: async (text, values) => {
+      queryText = text;
+      queryValues = values;
+      return {
+        rows: [{
+          farmerId: 7,
+          farmerName: 'Aline',
+          totalVolume: 100,
+          ejohezaEligibleVolume: 0,
+          grossAmount: 40000,
+          pricedVolumeAmount: 40000,
+          totalDeductions: 0,
+          totalTransport: 0,
+          transportIncompleteCount: 0,
+          unpricedValidCount: 0,
+        }],
+      };
+    },
+  });
+
+  assert.match(queryText, /NOT \(\(mr\.date BETWEEN/);
+  assert.deepEqual(queryValues, [42, '2026-06-01', '2026-06-15', '2026-06-01', '2026-06-15', 42, 7]);
+  assert.equal(farmer.ejohezaDeductions, null);
+  assert.equal(farmer.historicalEjohezaReviewAmount, 5000);
+  assert.equal(farmer.ejohezaCalculationStatus, 'HISTORICAL_REVIEW_REQUIRED');
+  assert.equal(farmer.totalDeductions, 0);
+});
+
+test('monthly summary applies automatic Ejoheza without adding unsupported manual categories', async () => {
   const summary = await Reports.getSummary({
     ownerUserId: 42,
     query: { startDate: '2026-10-01', endDate: '2026-10-15', farmerId: 7 },
@@ -1035,20 +1188,27 @@ test('monthly summary omits unsupported deduction categories', async () => {
         farmerId: 7,
         farmerName: 'Aline',
         totalVolume: 20,
+        ejohezaEligibleVolume: 20,
         grossAmount: 8000,
         totalTransport: 500,
-        totalDeductions: 1000,
+        totalDeductions: 2000,
+        manualDeductions: 1000,
+        ejohezaDeductions: 1000,
+        ejohezaEligibleLiters: 20,
+        ejohezaCalculationStatus: 'CALCULATED',
         otherDeductions: 1000,
-        netAmount: 6500,
-        ifishiTotalDeductions: 1000,
-        ifishiNetAmount: 6500,
+        netAmount: 5500,
+        ifishiTotalDeductions: 2000,
+        ifishiNetAmount: 5500,
       }],
       getMilkLossRecords: async () => [],
     },
   });
-  assert.equal(Object.hasOwn(summary, 'totalEjoHeza'), false);
-  assert.equal(Object.hasOwn(summary.farmerPayments[0], 'ejohezaDeductions'), false);
-  assert.equal(summary.farmerPayments[0].ifishiNetAmount, 6500);
+  assert.equal(summary.totalFarmerEjoheza, 1000);
+  assert.equal(summary.farmerPayments[0].ejohezaDeductions, 1000);
+  assert.equal(summary.farmerPayments[0].manualDeductions, 1000);
+  assert.equal(summary.farmerPayments[0].ifishiTotalDeductions, 2000);
+  assert.equal(summary.farmerPayments[0].ifishiNetAmount, 5500);
 });
 
 test('milk loss query remains date-, farmer-, collector-, and owner-scoped', () => {
@@ -1087,7 +1247,7 @@ test('cancelled Collector milk remains in report history but contributes no vali
   assert.equal(summary.collectorEntries[0].status, 'cancelled');
 });
 
-test('monthly report omits unsupported categories and retains owner-scoped void/loss history', async () => {
+test('monthly report carries calculated Ejoheza and retains owner-scoped void/loss history', async () => {
   const calls = [];
   const lossRecord = { id: 88, farmerId: 7, farmerName: 'Aline', date: '2026-10-04', status: 'adjusted', originalVolume: 20, validVolume: 18, lostVolume: 2, reason: 'Spillage', adjustedBy: 42, adjustedAt: '2026-10-04T09:00:00Z' };
   const summary = await Reports.getSummary({
@@ -1096,13 +1256,21 @@ test('monthly report omits unsupported categories and retains owner-scoped void/
     repository: {
       ...reportRepository(),
       getUserProfile: async (id) => ({ id, name: 'Collector A', accountType: 'COLLECTOR' }),
-      getFarmerTotals: async () => [{ ...farmerRows[0], farmerId: 7, ifishiTotalDeductions: 1800, ifishiNetAmount: 28200 }],
+      getFarmerTotals: async () => [{
+        ...farmerRows[0],
+        farmerId: 7,
+        totalDeductions: 6050,
+        manualDeductions: 1800,
+        ejohezaDeductions: 4250,
+        ejohezaEligibleLiters: 85,
+        historicalEjohezaReviewAmount: 0,
+      }],
       getMilkLossRecords: async (filters) => { calls.push(['losses', filters]); return [lossRecord]; },
     },
   });
-  assert.equal(Object.hasOwn(summary, 'totalEjoHeza'), false);
-  assert.equal(Object.hasOwn(summary.farmerPayments[0], 'ejohezaDeductions'), false);
-  assert.equal(summary.farmerPayments[0].ifishiNetAmount, 30000);
+  assert.equal(summary.totalFarmerEjoheza, 4250);
+  assert.equal(summary.farmerPayments[0].ejohezaDeductions, 4250);
+  assert.equal(summary.farmerPayments[0].ifishiNetAmount, 25450);
   assert.deepEqual(summary.milkLossRecords, [lossRecord]);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'losses');
@@ -1133,8 +1301,9 @@ test('Collector payable reconciles surplus, farmer deductions, and configured tr
   assert.equal(sheet.collectorSurplusAmount, 2000);
   assert.equal(sheet.collectorFarmerDeductions, 1500);
   assert.equal(sheet.collectorFarmerTransport, 2500);
-  assert.equal(sheet.collectorPayable, 6000);
-  assert.equal(sheet.collectorPayableFromBreakdown, 6000);
+  assert.equal(sheet.collectorEjohezaAmount, 4500);
+  assert.equal(sheet.collectorPayable, 0);
+  assert.equal(sheet.collectorPayableFromBreakdown, 0);
   assert.equal(sheet.isReconciled, true);
 });
 
@@ -1192,7 +1361,7 @@ test('Collector owner total never substitutes assigned farmer milk when no owner
   assert.equal(summary.ownerGeneratedGross, 0);
   assert.equal(summary.collectorFarmersValidLiters, 85);
   assert.equal(summary.collectorSurplusLiters, 0);
-  assert.equal(summary.collectorPayable, -30000);
+  assert.equal(summary.collectorPayable, -31500);
   assert.equal(summary.collectorIsReconciled, true);
 });
 
@@ -1226,7 +1395,8 @@ test('zero and owner-only/surplus-only Collector periods reconcile without farme
   assert.equal(ownerOnly.collectorFarmersValidLiters, 0);
   assert.equal(ownerOnly.collectorSurplusLiters, 20);
   assert.equal(ownerOnly.collectorSurplusAmount, 8000);
-  assert.equal(ownerOnly.collectorPayable, 8000);
+  assert.equal(ownerOnly.collectorEjohezaAmount, 1000);
+  assert.equal(ownerOnly.collectorPayable, 7000);
   assert.equal(ownerOnly.isReconciled, true);
 });
 
@@ -1244,7 +1414,8 @@ test('Collector reconciliation preserves different applicable owner and farmer h
 
   assert.equal(sheet.collectorGross, 33300);
   assert.equal(sheet.collectorSurplusAmount, -700);
-  assert.equal(sheet.collectorPayable, 3300);
+  assert.equal(sheet.collectorEjohezaAmount, 4500);
+  assert.equal(sheet.collectorPayable, -2700);
   assert.equal(sheet.settlementTotal, 33300);
   assert.equal(sheet.isReconciled, true);
 });
@@ -1325,14 +1496,15 @@ test('historical half-month boundaries ignore today and support leap-month end d
   assert.deepEqual(Reports.getPeriodRange({ periodType: 'second-half', month: 6, year: 2025, now: today }), ['2025-06-16', '2025-06-30']);
 });
 
-test('active report response and deduction SQL do not expose retired deduction categories', async () => {
+test('active report exposes Ejoheza separately and keeps manual deduction SQL restricted to supported categories', async () => {
   const summary = await Reports.getSummary({ ownerUserId: 42, query: { startDate: '2026-06-01', endDate: '2026-06-15' }, repository: reportRepository() });
   const farmerQuery = ReportRepository.buildFarmerTotalsQuery({ ownerUserId: 42, rangeStart: '2026-06-01', rangeEnd: '2026-06-15' });
   const deductionsQuery = ReportRepository.buildTotalDeductionsQuery({ ownerUserId: 42, rangeStart: '2026-06-01', rangeEnd: '2026-06-15' });
 
-  assert.equal(Object.hasOwn(summary, 'totalEjoHeza'), false);
-  assert.equal(Object.hasOwn(summary.farmerPayments[0], 'ejohezaDeductions'), false);
-  assert.doesNotMatch(farmerQuery.text, /ejoheza/i);
+  assert.equal(summary.totalFarmerEjoheza, 0);
+  assert.equal(summary.farmerPayments[0].ejohezaDeductions, null);
+  assert.equal(summary.farmerPayments[0].historicalEjohezaReviewAmount, 4250);
+  assert.match(farmerQuery.text, /ejoheza_eligible_volume/);
   assert.doesNotMatch(deductionsQuery.text, /ejoheza/i);
   assert.match(deductionsQuery.text, /LOWER\(BTRIM\(d\.type\)\) IN \('other', 'advance', 'umwenda', 'igipande'\)/);
 });

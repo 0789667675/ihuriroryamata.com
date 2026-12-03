@@ -12,7 +12,7 @@ const { COLLECTOR_TABS, DAIRY_TABS } = require('../lib/workspace-navigation');
 
 const root = process.cwd();
 
-test('Mode B keeps the original schema migration separate from the additive Collector review workflow', () => {
+test('Mode B keeps the original schema migration separate from the additive review workflow', () => {
   const migration = fs.readFileSync(path.join(root, 'supabase/migrations/035_mcc_mode_b_period_register.sql'), 'utf8');
   const reviewMigration = fs.readFileSync(path.join(root, 'supabase/migrations/036_mcc_farmer_register_collector_review.sql'), 'utf8');
 
@@ -166,9 +166,9 @@ test('Farmer period register uses only assignments eligible for its requested MC
   assert.deepEqual(register.entries.map(({ mccFarmerId }) => mccFarmerId), [42]);
 });
 
-test('Mode B endpoints and navigation stay exclusively in the MCC account', () => {
+test('Collector account has no MCC register review route, page, or navigation dependency', () => {
   assert.equal(COLLECTOR_TABS.includes('periodic'), false);
-  assert.equal(COLLECTOR_TABS.includes('collector-register-review'), true);
+  assert.equal(COLLECTOR_TABS.includes('collector-register-review'), false);
   assert.equal(DAIRY_TABS.includes('periodic'), true);
 
   const routeFiles = [
@@ -176,39 +176,40 @@ test('Mode B endpoints and navigation stay exclusively in the MCC account', () =
     'app/api/mcc/farmer-period-register/finalize/route.js',
     'app/api/mcc/farmer-period-register/submit/route.js',
     'app/api/mcc/farmer-period-register/reopen/route.js',
+    'app/api/mcc/farmer-period-register/review/route.js',
   ];
   for (const routeFile of routeFiles) {
     const source = fs.readFileSync(path.join(root, routeFile), 'utf8');
     assert.match(source, /requireAccountType\(user, 'COLLECTION_CENTER'\)/);
   }
-  const collectorReview = fs.readFileSync(path.join(root, 'app/api/collector/farmer-period-register/route.js'), 'utf8');
-  const collectorConfirm = fs.readFileSync(path.join(root, 'app/api/collector/farmer-period-register/confirm/route.js'), 'utf8');
-  assert.match(collectorReview, /requireAccountType\(user, 'COLLECTOR'\)/);
-  assert.match(collectorConfirm, /requireAccountType\(user, 'COLLECTOR'\)/);
-  assert.match(fs.readFileSync(path.join(root, 'lib/repositories/mccRepository.js'), 'utf8'), /ca\.dairy_user_id = r\.owner_user_id AND ca\.collector_user_id = \$2/);
+  assert.equal(fs.existsSync(path.join(root, 'app/api/collector/farmer-period-register/route.js')), false);
+  assert.equal(fs.existsSync(path.join(root, 'app/api/collector/farmer-period-register/confirm/route.js')), false);
+  assert.equal(fs.existsSync(path.join(root, 'components/mcc/collector-register-review.tsx')), false);
+  const workspace = fs.readFileSync(path.join(root, 'app/workspace.tsx'), 'utf8');
+  assert.doesNotMatch(workspace, /collector-register-review|CollectorRegisterReview/);
+  const repository = fs.readFileSync(path.join(root, 'lib/repositories/mccRepository.js'), 'utf8');
+  assert.doesNotMatch(repository, /linked_collector_user_id/);
+  const collectorsComponent = fs.readFileSync(path.join(root, 'components/mcc/mcc-collectors.tsx'), 'utf8');
+  assert.doesNotMatch(collectorsComponent, /api\/collector-assignments|mccCollectorAccountUserId/);
 });
 
-test('Manager submission and assigned Collector confirmation are separate versioned transitions', async () => {
+test('MCC submit, review, and final confirmation remain versioned MCC-only transitions', async () => {
   const calls = [];
   const repository = {
     getSettings: async () => ({ accountingMode: 'MODE_B', farmerAccountingEnabled: true, modeBActivatedAt: '2026-01-01' }),
     submitFarmerPeriodRegister: async (...args) => calls.push(['submit', ...args]),
-    listCollectorFarmerPeriodRegisters: async (...args) => { calls.push(['list', ...args]); return [{ id: 8 }]; },
-    confirmFarmerPeriodRegisterAsCollector: async (...args) => calls.push(['confirm', ...args]),
+    confirmFarmerPeriodRegisterReview: async (...args) => calls.push(['review', ...args]),
   };
   await mccService.submitFarmerPeriodRegister({
     ownerUserId: 99, actorId: 99, registerId: 8, expectedVersion: 4, repository,
   });
-  const visible = await mccService.listCollectorFarmerPeriodRegisters({ collectorUserId: 17, repository });
-  await mccService.confirmFarmerPeriodRegisterAsCollector({
-    collectorUserId: 17, registerId: 8, expectedVersion: 5, repository,
+  await mccService.confirmFarmerPeriodRegisterReview({
+    ownerUserId: 99, actorId: 99, registerId: 8, expectedVersion: 5, repository,
   });
 
-  assert.deepEqual(visible, [{ id: 8 }]);
   assert.deepEqual(calls, [
     ['submit', 99, 99, 8, 4],
-    ['list', 17],
-    ['confirm', 17, 8, 5],
+    ['review', 99, 99, 8, 5],
   ]);
   const repositorySource = fs.readFileSync(path.join(root, 'lib/repositories/mccRepository.js'), 'utf8');
   assert.match(repositorySource, /status = 'Submitted', submitted_at = NOW\(\)/);
@@ -216,6 +217,9 @@ test('Manager submission and assigned Collector confirmation are separate versio
   assert.match(repositorySource, /status !== 'Submitted'/);
   assert.match(repositorySource, /status !== 'CollectorConfirmed'/);
   assert.match(repositorySource, /submitted_at = NULL[\s\S]*collector_confirmed_at = NULL/);
+  assert.match(repositorySource, /WHERE r\.id = \$1 AND r\.owner_user_id = \$2/);
+  assert.match(repositorySource, /'mcc_review_confirmed'/);
+  assert.match(repositorySource, /MCC review must be completed before Manager finalization/);
 });
 
 test('Ibaruramari entries remain A–Z after combining persisted and newly eligible farmers', async () => {

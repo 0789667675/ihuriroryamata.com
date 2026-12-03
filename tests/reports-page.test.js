@@ -150,6 +150,7 @@ test('Deductions excluded from unsupported categories', async () => {
     farmerId: 7,
     farmerName: 'Aline',
     totalVolume: 20,
+    ejohezaEligibleVolume: 20,
     originalVolume: 22,
     lostVolume: 2,
     grossAmount: 8000,
@@ -160,9 +161,9 @@ test('Deductions excluded from unsupported categories', async () => {
     totalAdvance: 0,
     totalUmwenda: 0,
   });
-  assert.equal(farmer.totalDeductions, 1000);
-  assert.equal(farmer.netAmount, 6500);
-  assert.equal(Object.hasOwn(farmer, 'ejohezaDeductions'), false);
+  assert.equal(farmer.totalDeductions, 2000);
+  assert.equal(farmer.ejohezaDeductions, 1000);
+  assert.equal(farmer.netAmount, 5500);
 });
 
 test('Monthly report range uses inclusive start and end dates', () => {

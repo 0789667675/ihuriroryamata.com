@@ -13,7 +13,7 @@ import {
 import {
   Activity, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, BadgeDollarSign, Bell, BellRing,
   Building2, CalendarDays, ChartNoAxesCombined, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
-  BookOpen, CircleDollarSign, ClipboardCheck, ClipboardList, ContactRound, CreditCard, Edit3, Eye, EyeOff, FileBarChart2, Gauge,
+  BookOpen, CircleDollarSign, ClipboardList, ContactRound, CreditCard, Edit3, Eye, EyeOff, FileBarChart2, Gauge,
   HandCoins, History, LayoutDashboard, LogOut, Milk, Plus, ReceiptText, RotateCcw, Search, Settings, Shield, Truck, UserRound,
   Users, UsersRound, Wallet, Warehouse, X, Upload, Trash2, UserPlus, FileSpreadsheet, Send, Save, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
@@ -75,7 +75,6 @@ import MCCUkwezi from '@/components/mcc/mcc-ukwezi';
 import MCCReports from '@/components/mcc/mcc-reports';
 import MCCSettings from '@/components/mcc/mcc-settings';
 import MCCPeriodicRegister from '@/components/mcc/mcc-periodic-register';
-import CollectorRegisterReview from '@/components/mcc/collector-register-review';
 
 const sanitizeQueryParam = (val: unknown): string => {
   if (val === null || val === undefined) return '';
@@ -223,7 +222,7 @@ type FarmerHistory = {
   days: FarmerHistoryDay[];
 };
 
-type Tab = 'dashboard' | 'farmers' | 'centers' | 'milk' | 'deductions' | 'transport' | 'ukwezi' | 'settlements' | 'reports' | 'billing' | 'notifications' | 'settings' | 'accounts' | 'audit' | 'config' | 'system-health' | 'notifications-admin' | 'ifishi' | 'periodic' | 'collector-register-review';
+type Tab = 'dashboard' | 'farmers' | 'centers' | 'milk' | 'deductions' | 'transport' | 'ukwezi' | 'settlements' | 'reports' | 'billing' | 'notifications' | 'settings' | 'accounts' | 'audit' | 'config' | 'system-health' | 'notifications-admin' | 'ifishi' | 'periodic';
 type SettlementRecord = SettlementHistoryRecord & { farmer_id?: number; farmer_name?: string; period_start?: string; period_end?: string; payment_method?: string; paymentMethod?: string };
 type SettlementData = { ok: boolean; periodStart: string; periodEnd: string; summary?: { retainedCount: number; retainedAmount: number; approvedCount: number }; retained?: Array<ReportFarmerRow & { retainedAmount: number }>; records?: SettlementRecord[]; data?: SettlementRecord[] };
 
@@ -356,7 +355,6 @@ const navigationIcons: Record<Tab, typeof Milk> = {
   'notifications-admin': BellRing,
   ifishi: BookOpen,
   periodic: ClipboardList,
-  'collector-register-review': ClipboardCheck,
 };
 
 const collectorTabs: Array<{ id: Tab; label: string }> = [
@@ -365,7 +363,6 @@ const collectorTabs: Array<{ id: Tab; label: string }> = [
   { id: 'farmers', label: 'Farmers' },
   { id: 'ukwezi', label: 'Ukwezi' },
   { id: 'settlements', label: 'Settlements' },
-  { id: 'collector-register-review', label: 'Farmer register review' },
   { id: 'deductions', label: 'Deductions' },
   { id: 'reports', label: 'Reports' },
   { id: 'billing', label: 'Billing' },
@@ -392,7 +389,6 @@ const navigationCopy = {
   deductions: 'navDeductions', transport: 'navTransport', ukwezi: 'navUkwezi', settlements: 'navSettlements', reports: 'navReports', billing: 'navSubscription', notifications: 'navAlerts', settings: 'navSettings',
   accounts: 'navAccounts', audit: 'navAudit', config: 'navPricing', subscriptions: 'navSubscriptions', 'system-health': 'systemHealth', 'notifications-admin': 'navAdminAlerts',
   ifishi: 'navIfishi',
-  'collector-register-review': 'mccCollectorRegisterReview',
 } as const;
 
 const accountStatusCopy = {
@@ -3862,7 +3858,6 @@ const visibleTabs = (isAdmin
         <MCCCollectors
           onNavigateTab={(t) => setTab(t as Tab)}
           lang={publicLanguage.language}
-          showReviewLink={mccSettings?.accountingMode === 'MODE_B' || Boolean(mccSettings?.farmerAccountingEnabled)}
         />
       );
     }
@@ -6205,7 +6200,7 @@ const visibleTabs = (isAdmin
       otherDeductions: row.totalDeductions == null
         ? null
         : Math.max(0, Number(row.totalDeductions) - Number(row.ejohezaDeductions || 0)),
-      ejohezaAmount: Number(row.ejohezaDeductions || 0),
+      ejohezaAmount: row.ejohezaDeductions == null ? null : Number(row.ejohezaDeductions),
       totalDeductions: row.totalDeductions == null ? null : Number(row.totalDeductions),
       openingDebt: row.settlement?.openingDebt == null ? null : Number(row.settlement.openingDebt),
       debtRecovered: row.settlement?.debtRepaymentAmount == null ? null : Number(row.settlement.debtRepaymentAmount),
@@ -7366,9 +7361,6 @@ const visibleTabs = (isAdmin
             {tab === 'reports' && !isAdmin ? renderReports() : null}
             {tab === 'periodic' && isDairy ? (
               <MCCPeriodicRegister lang={publicLanguage.language} />
-            ) : null}
-            {tab === 'collector-register-review' && isCollector ? (
-             <CollectorRegisterReview lang={publicLanguage.language} />
             ) : null}
             {tab === 'billing' && !isAdmin ? renderBilling() : null}
             {tab === 'notifications' && !isAdmin ? <>{renderNotificationFilters()}{renderNotifications()}</> : null}

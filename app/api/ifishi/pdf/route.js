@@ -4,6 +4,7 @@ import PDFDocument from 'pdfkit';
 const { getAuthenticatedUser } = require('@/lib/security/authenticate.js');
 const Milk = require('@/lib/services/milk-service.js');
 const Reports = require('@/lib/services/monthly-report-service.js');
+const settlementRepository = require('@/lib/repositories/farmerSettlementRepository.js');
 const { buildIfishiVolumeRows } = require('@/lib/utils/ifishi-ledger.js');
 
 export const runtime = 'nodejs';
@@ -36,6 +37,7 @@ export async function GET(request) {
       ownerUserId: user.id,
       actorId: user.id,
       query: { farmerId: String(farmerId), month: String(month), year: String(year), periodType: 'monthly' },
+      settlementRepository,
     });
     const accounting = accountingReport.farmerPayments.find((row) => row.farmerId === farmerId);
 

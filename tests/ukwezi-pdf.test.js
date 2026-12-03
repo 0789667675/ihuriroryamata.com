@@ -82,6 +82,48 @@ test('Ukwezi PDF renderer creates a valid multipage accounting document from the
   });
 });
 
+test('Ukwezi PDF includes calculated farmer Ejoheza in the accounting statement', async () => {
+  const generated = await renderUkweziPdf({
+    report: {
+      ...report,
+      totalEjoheza: 5000,
+      totalFarmerEjoheza: 5000,
+      totalCollectorEjoheza: 0,
+      farmerPayments: [{
+        farmerId: 1,
+        farmerName: 'Aline',
+        nationalId: 'ID-1',
+        phone: '0788000000',
+        accountNumber: 'ACCOUNT-1',
+        totalVolume: 100,
+        validVolumeLiters: 100,
+        pricePerLiter: 400,
+        grossAmount: 40000,
+        totalTransport: 0,
+        ejohezaDeductions: 5000,
+        totalDeductions: 5000,
+        netAmount: 35000,
+      }],
+    },
+    user: { id: 73, name: 'Collector', accountType: 'COLLECTOR' },
+    query: { month: '10', year: '2026', periodType: 'first-half', language: 'en' },
+  });
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const parsed = await pdfjs.getDocument({ data: new Uint8Array(generated) }).promise;
+  const pageTexts = [];
+  for (let pageNumber = 1; pageNumber <= parsed.numPages; pageNumber += 1) {
+    const page = await parsed.getPage(pageNumber);
+    const content = await page.getTextContent();
+    pageTexts.push(content.items.map((item) => item.str).join(' ').replace(/\s+/g, ' '));
+  }
+  const pdfText = pageTexts.join(' ');
+
+  assert.ok(pdfText.includes('Ejoheza (RWF)'));
+  assert.ok(pdfText.includes('50 RWF per eligible litre'));
+  assert.ok(/\b5,000(?:\.00)?\b/.test(pdfText));
+  await parsed.destroy();
+});
+
 test('Ukwezi PDF renderer handles an empty accounting period and renders settlement reconciliation', async () => {
   const emptyReport = {
     ...report,
@@ -439,7 +481,7 @@ test('Collector PDF sorts both farmer sections alphabetically, keeps the owner a
   assert.ok(pdfText.includes('236,800.00 RWF'));
   assert.ok(pdfText.includes('72,000.00 RWF'));
   assert.ok(pdfText.includes('300,000.00 RWF'));
-  assert.ok(pdfText.includes('No Ejoheza amount is recorded in this report'));
+  assert.equal(pdfText.includes('No Ejoheza amount is recorded in this report'), false);
   assert.ok(pdfText.includes('750'));
   assert.ok(pdfText.includes('832'));
   const rosterSource = fs.readFileSync(path.join(__dirname, '..', 'components', 'views', 'collector-ukwezi-payment-roster.tsx'), 'utf8');

@@ -157,7 +157,7 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || 'Action failed.');
-      setNotice(isEn ? 'Register submitted to the assigned Collector.' : 'Ibaruramari ryoherejwe ku mucunda wagenwe.');
+      setNotice(isEn ? 'Register submitted for MCC review.' : 'Ibaruramari ryoherejwe muri MCC ngo risuzumwe.');
       await loadManager();
     } catch (reason: any) {
       setError(reason.message);
@@ -187,6 +187,32 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
       await loadManager();
     } catch (reason: any) {
       setError(reason.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reviewRegister = async () => {
+    if (!register?.id || dirty) {
+      setError(isEn ? 'Save the latest changes before reviewing.' : 'Bika impinduka ziheruka mbere yo gusuzuma.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch('/api/mcc/farmer-period-register/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ registerId: register.id, expectedVersion: register.version }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message || 'Review failed.');
+      setNotice(isEn ? 'MCC review completed. The Manager can now finalize the register.' : 'Isuzuma rya MCC ryarangiye. Umuyobozi ashobora kurangiza ibaruramari.');
+      await loadManager();
+    } catch (reason: any) {
+      setError(reason.message || 'Failed to review register.');
     } finally {
       setSaving(false);
     }
@@ -259,7 +285,7 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
             {register.submittedAt || register.collectorConfirmedAt || register.managerConfirmedAt ? (
               <div className="mcc-alert-info" aria-label={isEn ? 'Register confirmation history' : 'Amateka yo kwemeza ibaruramari'}>
                 {register.submittedAt ? <span>{isEn ? 'Submitted' : 'Byoherejwe'}: {register.submittedByName || '—'} · {new Date(register.submittedAt).toLocaleString()}</span> : null}
-                {register.collectorConfirmedAt ? <span> · {isEn ? 'Collector confirmed' : 'Umucunda yemeje'}: {register.collectorConfirmedByName || '—'} · {new Date(register.collectorConfirmedAt).toLocaleString()}</span> : null}
+                {register.collectorConfirmedAt ? <span> · {isEn ? 'MCC review completed by' : 'Isuzuma rya MCC ryakozwe na'}: {register.collectorConfirmedByName || '—'} · {new Date(register.collectorConfirmedAt).toLocaleString()}</span> : null}
                 {register.managerConfirmedAt ? <span> · {isEn ? 'Manager finalized' : 'Umuyobozi yarangije'}: {register.finalizedByName || '—'} · {new Date(register.managerConfirmedAt).toLocaleString()}</span> : null}
               </div>
             ) : null}
@@ -299,7 +325,8 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
 
             <div className="mcc-hero-actions">
                 {register.status === 'Draft' ? <button className="mcc-btn mcc-btn-secondary" type="button" disabled={saving} onClick={() => void saveRegister()}>{saving ? '...' : (isEn ? 'Save draft' : 'Bika igishushanyo')}</button> : null}
-                {register.status === 'Draft' && register.id ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving || dirty} onClick={() => void submitRegister()}>{isEn ? 'Submit for Collector review' : 'Ohereza ku mucunda ngo asuzume'}</button> : null}
+                {register.status === 'Draft' && register.id ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving || dirty} onClick={() => void submitRegister()}>{isEn ? 'Submit for MCC review' : 'Ohereza muri MCC ngo isuzumwe'}</button> : null}
+                {register.status === 'Submitted' ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving || dirty} onClick={() => void reviewRegister()}>{isEn ? 'Review register' : 'Suzuma ibaruramari'}</button> : null}
                 {['Submitted', 'CollectorConfirmed'].includes(register.status) ? <button className="mcc-btn mcc-btn-secondary" type="button" disabled={saving || dirty} onClick={() => void reopenRegister()}>{isEn ? 'Withdraw review and edit' : 'Hagarika isuzuma uhindure'}</button> : null}
                 {register.status === 'CollectorConfirmed' ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving || dirty} onClick={() => void finalizeRegister()}>{isEn ? 'Manager final confirmation' : 'Umuyobozi yemeze burundu'}</button> : null}
                 {register.id ? (

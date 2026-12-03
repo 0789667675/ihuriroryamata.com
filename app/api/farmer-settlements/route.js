@@ -2,8 +2,10 @@ import { NextResponse } from 'next/server';
 
 const { getAuthenticatedUser } = require('@/lib/security/authenticate.js');
 const { query } = require('@/lib/postgres.js');
-const { getFarmerTotals, getCollectorDairyOwnerId } = require('@/lib/repositories/reportRepository.js');
+const reportRepository = require('@/lib/repositories/reportRepository.js');
+const { getFarmerTotals, getCollectorDairyOwnerId } = reportRepository;
 const settlementRepository = require('@/lib/repositories/farmerSettlementRepository.js');
+const ReportService = require('@/lib/services/monthly-report-service.js');
 const { createSettlementRecord, confirmSettlement, hasValidSaccoAccount } = require('@/lib/services/farmer-settlement-service.js');
 const { requireCollector, assertAssignedCollector, parsePositiveId, parsePositiveAmount, parsePeriod } = require('@/lib/services/farmer-settlement-access.js');
 const { getCurrentAccountingPeriod, getAccountingDate, getHalfMonthDateRange } = require('@/lib/utils/accounting-period.js');
@@ -126,15 +128,38 @@ export async function POST(request) {
         throw Object.assign(new Error('Only a completed Ukwezi period can be closed.'), { statusCode: 400 });
       }
       const ownerUserId = await getCollectorDairyOwnerId(Number(user.id)) || Number(user.id);
+      const ejohezaAccountingHistory = await settlementRepository.getPeriodAccountingHistory({
+        ownerUserId,
+        collectorUserId: Number(user.id),
+        rangeStart: periodStart,
+        rangeEnd: periodEnd,
+      });
       const farmers = await getFarmerTotals({
         ownerUserId,
         collectorUserId: Number(user.id),
         assignedCollectorOnly: true,
         rangeStart: periodStart,
         rangeEnd: periodEnd,
+        ejohezaAccountingHistory,
       });
+      if (farmers.some((farmer) => farmer.ejohezaCalculationStatus === 'HISTORICAL_REVIEW_REQUIRED')) {
+        throw Object.assign(new Error('Historical Ejoheza requires owner review before this period can be closed.'), { statusCode: 409, code: 'EJOHEZA_HISTORICAL_REVIEW_REQUIRED' });
+      }
       if (farmers.some((farmer) => farmer.netAmount === null || farmer.netAmount === undefined || !Number.isFinite(Number(farmer.netAmount)))) {
         throw Object.assign(new Error('The period contains incomplete farmer earnings; resolve the missing values before closing it.'), { statusCode: 409 });
+      }
+      const collectorAccounting = await ReportService.calculateCollectorBalanceSheet({
+        collectorUserId: Number(user.id),
+        farmerOwnerUserId: ownerUserId,
+        farmerCollectorUserId: Number(user.id),
+        rangeStart: periodStart,
+        rangeEnd: periodEnd,
+        farmerTotals: farmers,
+        ejohezaAccountingHistory,
+        repository: reportRepository,
+      });
+      if (collectorAccounting.ejohezaCalculationStatus === 'HISTORICAL_REVIEW_REQUIRED') {
+        throw Object.assign(new Error('Historical Collector Ejoheza requires owner review before this period can be closed.'), { statusCode: 409, code: 'EJOHEZA_HISTORICAL_REVIEW_REQUIRED' });
       }
       const result = await settlementRepository.closeUkweziPeriod({
         ownerUserId,
@@ -143,6 +168,11 @@ export async function POST(request) {
         periodStart,
         periodEnd,
         farmers,
+        collectorEjoheza: {
+          liters: collectorAccounting.collectorEjohezaLiters,
+          amount: collectorAccounting.collectorEjohezaAmount,
+          ejohezaCalculationStatus: collectorAccounting.ejohezaCalculationStatus,
+        },
       });
       return NextResponse.json({ ok: true, ...result });
     }
@@ -202,7 +232,24 @@ export async function POST(request) {
         }
         return NextResponse.json({ ok: true, record: existingRecord, duplicate: true });
       }
-      const payableRows = await getFarmerTotals({ ownerUserId, farmerId, collectorUserId: user.id, assignedCollectorOnly: true, rangeStart: periodStart, rangeEnd: periodEnd });
+      const ejohezaAccountingHistory = await settlementRepository.getPeriodAccountingHistory({
+        ownerUserId,
+        collectorUserId: Number(user.id),
+        rangeStart: periodStart,
+        rangeEnd: periodEnd,
+      });
+      const payableRows = await getFarmerTotals({
+        ownerUserId,
+        farmerId,
+        collectorUserId: user.id,
+        assignedCollectorOnly: true,
+        rangeStart: periodStart,
+        rangeEnd: periodEnd,
+        ejohezaAccountingHistory,
+      });
+      if (payableRows[0]?.ejohezaCalculationStatus === 'HISTORICAL_REVIEW_REQUIRED') {
+        throw Object.assign(new Error('Historical Ejoheza requires owner review before this farmer can be paid.'), { statusCode: 409, code: 'EJOHEZA_HISTORICAL_REVIEW_REQUIRED' });
+      }
       const payable = Number(payableRows[0]?.netAmount);
       if (!Number.isFinite(payable) || payable <= 0 || amount > payable) throw Object.assign(new Error('Cash amount exceeds the farmer’s verified payable balance.'), { statusCode: 400 });
       const { rows: existingPayments } = await query(
