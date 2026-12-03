@@ -15,16 +15,16 @@ export async function POST(request) {
     requireAccountType(user, 'COLLECTION_CENTER');
     await requireActiveSubscription(user);
     const body = await request.json();
-    await mccService.submitFarmerPeriodRegister({
+    await mccService.recordCollectorPhysicalSignature({
       ownerUserId: user.id,
       actorId: user.id,
       registerId: body.registerId,
       expectedVersion: body.expectedVersion,
     });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, collectorSignatureRecorded: true });
   } catch (error) {
     return NextResponse.json(
-      { message: error.message || 'Failed to submit farmer register.', code: error.code || null },
+      { message: error.message || 'Failed to record the Collector signature.', code: error.code || null },
       { status: error.statusCode || 500 }
     );
   }
