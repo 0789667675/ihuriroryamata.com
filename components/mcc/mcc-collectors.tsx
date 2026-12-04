@@ -26,6 +26,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
   const [formLocation, setFormLocation] = useState('');
   const [formCustomPrice, setFormCustomPrice] = useState('');
   const [formCustomAdditionalRate, setFormCustomAdditionalRate] = useState('');
+  const [formTransportRate, setFormTransportRate] = useState('');
   const [formStatus, setFormStatus] = useState<'active' | 'inactive'>('active');
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -67,6 +68,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
     setFormLocation('');
     setFormCustomPrice('');
     setFormCustomAdditionalRate('');
+    setFormTransportRate('');
     setFormStatus('active');
     setFormError('');
     setIsModalOpen(true);
@@ -83,6 +85,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
     setFormLocation(col.location || '');
     setFormCustomPrice(col.customPricePerLiter !== null ? String(col.customPricePerLiter) : '');
     setFormCustomAdditionalRate(col.customAdditionalRate !== null ? String(col.customAdditionalRate) : '');
+    setFormTransportRate(col.transportRatePerLiter !== null ? String(col.transportRatePerLiter) : '');
     setFormStatus(col.status);
     setFormError('');
     setIsModalOpen(true);
@@ -107,6 +110,7 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
         location: formLocation.trim() || null,
         customPricePerLiter: formCustomPrice ? Number(formCustomPrice) : null,
         customAdditionalRate: formCustomAdditionalRate ? Number(formCustomAdditionalRate) : null,
+        transportRatePerLiter: formTransportRate ? Number(formTransportRate) : null,
         status: formStatus,
       };
 
@@ -440,6 +444,18 @@ export default function MCCCollectors({ onNavigateTab, lang }: MCCCollectorsProp
                     value={formCustomAdditionalRate}
                     onChange={(e) => setFormCustomAdditionalRate(e.target.value)}
                     placeholder="0"
+                  />
+                </div>
+                <div className="mcc-form-field">
+                  <label className="mcc-label">{isEn ? 'Transport charge rate (RWF/L)' : 'Amafaranga yo gutwara (RWF/L)'}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="mcc-input"
+                    value={formTransportRate}
+                    onChange={(e) => setFormTransportRate(e.target.value)}
+                    placeholder={isEn ? 'Required for Mode B accounting' : 'Birakenewe muri Mode B'}
                   />
                 </div>
               </div>

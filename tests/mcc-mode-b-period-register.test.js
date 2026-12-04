@@ -415,7 +415,12 @@ test('Finalized farmer register reads do not depend on the current roster or rew
     month: 8,
     repository: {
       getSettings: async () => ({ accountingMode: 'MODE_B', modeBActivatedAt: '2025-01-01' }),
-      getCollectorById: async () => ({ id: 7, name: 'Collector' }),
+      getCollectorById: async () => ({ id: 7, name: 'Collector', customPricePerLiter: 400, transportRatePerLiter: 0, customAdditionalRate: 0 }),
+      getFarmerPeriodRegister: async () => ({
+        id: 12, status: 'Draft', version: 1,
+        milkPriceSnapshot: 400, transportRatePerLiterSnapshot: 0,
+        entries: savedEntries || [],
+      }),
       getFarmerPeriodRegister: async () => ({ id: 10, status: 'Finalized', entries: historicalEntries }),
       listEligibleFarmerAssignments: async () => {
         assignmentReads += 1;
@@ -443,14 +448,14 @@ test('New Mode B registers start with zero period totals and do not import daily
     month: 4,
     repository: {
       getSettings: async () => configuredPriceSettings({ modeBActivatedAt: '2026-04-01' }),
-      getCollectorById: async () => ({ id: 7, name: 'Collector Seven' }),
+      getCollectorById: async () => ({ id: 7, name: 'Collector Seven', customPricePerLiter: 400, customAdditionalRate: 0 }),
       getFarmerPeriodRegister: async () => null,
       listEligibleFarmerAssignments: async () => [farmer],
     },
   });
 
   assert.equal(register.entries.length, 1);
-  assert.equal(register.entries[0].milkQuantity, 0);
+  assert.equal(register.entries[0].milkQuantity, null);
   assert.equal(register.entries[0].grossAmount, 0);
   assert.equal(register.entries[0].avance, 0);
   assert.equal(register.entries[0].ejoheza, 0);
@@ -461,15 +466,17 @@ test('Mode B saving uses the established base price and ignores unsupported adju
   const farmer = { id: 42, farmerCode: 'F-42', name: 'Example Farmer' };
   const repository = {
     getSettings: async () => configuredPriceSettings({ modeBActivatedAt: '2026-04-01' }),
-    getCollectorById: async () => ({ id: 7, name: 'Collector Seven' }),
-    listEligibleFarmerAssignments: async () => [farmer],
-    createOrUpdateFarmerPeriodRegister: async (_ownerId, _actorId, data) => { savedData = data; },
+    getCollectorById: async () => ({ id: 7, name: 'Collector Seven', customPricePerLiter: 400, transportRatePerLiter: 2, customAdditionalRate: 0 }),
     getFarmerPeriodRegister: async () => ({
       id: 12,
       status: 'Draft',
-      version: 2,
-      entries: savedData?.entries || [],
+      version: 1,
+      milkPriceSnapshot: 400,
+      transportRatePerLiterSnapshot: 2,
+      entries: [],
     }),
+    listEligibleFarmerAssignments: async () => [farmer],
+    createOrUpdateFarmerPeriodRegister: async (_ownerId, _actorId, data) => { savedData = data; },
   };
 
   await mccService.saveFarmerPeriodRegister({
@@ -484,6 +491,7 @@ test('Mode B saving uses the established base price and ignores unsupported adju
       mccFarmerId: 42,
       milkQuantity: 10,
       milkPrice: 1,
+      transportRatePerLiter: 999,
       adjustments: 500,
       igipande: 100,
       avance: 50,
@@ -496,6 +504,7 @@ test('Mode B saving uses the established base price and ignores unsupported adju
   });
 
   assert.equal(savedData.entries[0].milkPrice, 400);
+  assert.equal(savedData.entries[0].transportRatePerLiter, 2);
   assert.equal(savedData.entries[0].adjustments, 0);
   assert.equal(savedData.entries[0].openingDebt, 0);
   assert.equal(savedData.entries[0].debtRepayment, 0);
@@ -507,8 +516,10 @@ test('Mode B saving uses the established base price and ignores unsupported adju
     carryForwardUnpaid: 0,
     debtRepayment: 0,
     remainingDebt: 0,
+    transportRatePerLiter: 2,
+    transportAmount: 20,
     ejoheza: 500,
-    netPayable: 3325,
+    netPayable: 3305,
   });
 });
 
@@ -516,6 +527,7 @@ test('Mode B Ukwezi parity calculates Ejoheza independently, keeps cents, and de
   const amounts = calculateFarmerPeriodAmounts({
     milkQuantity: 100,
     milkPrice: 400,
+    transportRatePerLiter: 2,
     igipande: 100,
     avance: 50,
     ibindi: 25,
@@ -523,7 +535,8 @@ test('Mode B Ukwezi parity calculates Ejoheza independently, keeps cents, and de
   });
   assert.equal(amounts.grossAmount, 40000);
   assert.equal(amounts.ejoheza, 5000);
-  assert.equal(amounts.netPayable, 34825);
+  assert.equal(amounts.transportAmount, 200);
+  assert.equal(amounts.netPayable, 34625);
   assert.equal(calculateFarmerPeriodAmounts({ milkQuantity: 0, milkPrice: null }).ejoheza, 0);
   assert.equal(calculateFarmerPeriodAmounts({ milkQuantity: 0.01, milkPrice: 400 }).ejoheza, 0.5);
   assert.throws(
@@ -532,7 +545,70 @@ test('Mode B Ukwezi parity calculates Ejoheza independently, keeps cents, and de
   );
 });
 
-test('Historical approved period price is used and ambiguous unapproved prices are rejected', async () => {
+test('Collector price and transport configuration are saved independently to each period snapshot', async () => {
+  const saved = new Map();
+  const repository = {
+    getSettings: async () => configuredPriceSettings(),
+    getCollectorById: async (_ownerId, collectorId) => ({
+      id: collectorId,
+      name: `Collector ${collectorId}`,
+      customPricePerLiter: null,
+      transportRatePerLiter: null,
+    }),
+    saveFarmerPeriodConfiguration: async (_ownerId, _actorId, data) => {
+      saved.set(data.collectorId, data);
+    },
+    getFarmerPeriodRegister: async (_ownerId, { collectorId }) => ({
+      id: collectorId,
+      status: 'Draft',
+      version: 1,
+      milkPriceSnapshot: saved.get(collectorId).milkPriceSnapshot,
+      transportRatePerLiterSnapshot: saved.get(collectorId).transportRatePerLiterSnapshot,
+      entries: [],
+    }),
+    listEligibleFarmerAssignments: async () => [],
+  };
+
+  const collectorSeven = await mccService.saveFarmerPeriodConfiguration({
+    ownerUserId: 99, actorId: 99, collectorId: 7,
+    periodType: 'first-half', year: 2026, month: 4,
+    milkPrice: 410, transportRatePerLiter: 3.25, expectedVersion: null, repository,
+  });
+  const collectorEight = await mccService.saveFarmerPeriodConfiguration({
+    ownerUserId: 99, actorId: 99, collectorId: 8,
+    periodType: 'first-half', year: 2026, month: 4,
+    milkPrice: 425, transportRatePerLiter: 1.5, expectedVersion: null, repository,
+  });
+
+  assert.deepEqual(collectorSeven.configuration, {
+    milkPrice: 410, transportRatePerLiter: 3.25, savedForPeriod: true,
+  });
+  assert.deepEqual(collectorEight.configuration, {
+    milkPrice: 425, transportRatePerLiter: 1.5, savedForPeriod: true,
+  });
+  assert.deepEqual(calculateFarmerPeriodAmounts({
+    milkQuantity: 10.5, milkPrice: collectorSeven.configuration.milkPrice,
+    transportRatePerLiter: collectorSeven.configuration.transportRatePerLiter,
+  }), {
+    grossAmount: 4305, adjustments: 0, openingDebt: 0, newDebt: 0,
+    carryForwardUnpaid: 0, debtRepayment: 0, remainingDebt: 0,
+    transportRatePerLiter: 3.25, transportAmount: 34.13,
+    ejoheza: 525, netPayable: 3745.87,
+  });
+  assert.deepEqual(calculateFarmerPeriodAmounts({
+    milkQuantity: 10, milkPrice: collectorEight.configuration.milkPrice,
+    transportRatePerLiter: collectorEight.configuration.transportRatePerLiter,
+  }), {
+    grossAmount: 4250, adjustments: 0, openingDebt: 0, newDebt: 0,
+    carryForwardUnpaid: 0, debtRepayment: 0, remainingDebt: 0,
+    transportRatePerLiter: 1.5, transportAmount: 15,
+    ejoheza: 500, netPayable: 3735,
+  });
+  assert.equal(saved.get(7).collectorId, 7);
+  assert.equal(saved.get(8).collectorId, 8);
+});
+
+test('Missing Collector-specific period configuration never falls back to a global price', async () => {
   const baseArgs = {
     ownerUserId: 99,
     collectorId: 7,
@@ -556,11 +632,11 @@ test('Historical approved period price is used and ambiguous unapproved prices a
       listEligibleFarmerAssignments: async () => [{ id: 42, name: 'Farmer' }],
     },
   });
-  assert.equal(historical.entries[0].milkPrice, 350);
+  assert.equal(historical.configuration.milkPrice, null);
+  assert.equal(historical.configuration.transportRatePerLiter, null);
   assert.equal(historical.entries[0].grossAmount, 0);
 
-  await assert.rejects(
-    mccService.getFarmerPeriodRegister({
+  const missingConfiguration = await mccService.getFarmerPeriodRegister({
       ...baseArgs,
       repository: {
         getSettings: async () => configuredPriceSettings({
@@ -568,13 +644,40 @@ test('Historical approved period price is used and ambiguous unapproved prices a
           updatedAt: '2026-04-10T00:00:00.000Z',
         }),
         getAccountingPeriod: async () => null,
-        getCollectorById: async () => ({ id: 7, name: 'Collector' }),
+        getCollectorById: async () => ({ id: 7, name: 'Collector', customPricePerLiter: null, customAdditionalRate: 0 }),
         getFarmerPeriodRegister: async () => null,
         listEligibleFarmerAssignments: async () => [{ id: 42, name: 'Farmer' }],
       },
-    }),
-    (error) => error.code === 'MCC_FARMER_PRICE_UNAVAILABLE' && error.statusCode === 409
-  );
+    });
+  assert.equal(missingConfiguration.configuration.milkPrice, null);
+  assert.equal(missingConfiguration.configuration.transportRatePerLiter, null);
+  assert.equal(missingConfiguration.entries[0].milkQuantity, null);
+});
+
+test('Farmer search UI preserves the full register and distinguishes blank from explicit zero', () => {
+  const component = fs.readFileSync(path.join(root, 'components/mcc/mcc-periodic-register.tsx'), 'utf8');
+  assert.match(component, /Search farmers/);
+  assert.match(component, /toLocaleLowerCase\(\)\.includes\(normalizedSearch\)/);
+  assert.match(component, /No farmers match your search/);
+  assert.match(component, /milkQuantity: value === '' \? null/);
+  assert.match(component, /Confirm configuration for this period/);
+  assert.match(component, /Save period configuration/);
+  assert.match(component, /Missing: transport charge rate/);
+
+  assert.equal(calculateFarmerPeriodAmounts({
+    milkQuantity: null,
+    milkPrice: 400,
+    igipande: 0,
+    avance: 0,
+    ibindi: 0,
+  }).grossAmount, 0);
+  assert.equal(calculateFarmerPeriodAmounts({
+    milkQuantity: 0,
+    milkPrice: 400,
+    igipande: 0,
+    avance: 0,
+    ibindi: 0,
+  }).ejoheza, 0);
 });
 
 test('Financial changes to only Ejoheza or net payable are material register changes', () => {
@@ -584,12 +687,16 @@ test('Financial changes to only Ejoheza or net payable are material register cha
     mccFarmerId: 42,
     milkQuantity: 100,
     milkPrice: 400,
+    transportRatePerLiter: 2,
+    transportAmount: 200,
     grossAmount: 40000,
     ejoheza: 5000,
     netPayable: 35000,
   };
   assert.equal(hasMaterialFarmerPeriodChanges(entry, { ...entry, ejoheza: 0 }), true);
   assert.equal(hasMaterialFarmerPeriodChanges(entry, { ...entry, netPayable: 34999 }), true);
+  assert.equal(hasMaterialFarmerPeriodChanges(entry, { ...entry, transportRatePerLiter: 3 }), true);
+  assert.equal(hasMaterialFarmerPeriodChanges(entry, { ...entry, transportAmount: 201 }), true);
   assert.equal(hasMaterialFarmerPeriodChanges(entry, { ...entry }), false);
 });
 
@@ -728,10 +835,14 @@ test('Manager can save completed-period litres for every assigned farmer', async
   let savedEntries;
   const repository = {
     getSettings: async () => configuredPriceSettings({ modeBActivatedAt: '2026-04-01' }),
-    getCollectorById: async () => ({ id: 7, name: 'Collector' }),
+    getCollectorById: async () => ({ id: 7, name: 'Collector', customPricePerLiter: 400, transportRatePerLiter: 0, customAdditionalRate: 0 }),
+    getFarmerPeriodRegister: async () => ({
+      id: 12, status: 'Draft', version: 1,
+      milkPriceSnapshot: 400, transportRatePerLiterSnapshot: 0,
+      entries: savedEntries || [],
+    }),
     listEligibleFarmerAssignments: async () => roster,
     createOrUpdateFarmerPeriodRegister: async (_ownerId, _actorId, data) => { savedEntries = data.entries; },
-    getFarmerPeriodRegister: async () => ({ id: 12, status: 'Draft', version: 2, entries: savedEntries || [] }),
   };
   const result = await mccService.saveFarmerPeriodRegister({
     ownerUserId: 99,
@@ -781,17 +892,44 @@ test('Mode B report exports contain only the persisted farmer register, not Coll
   };
   const collector = { name: 'Collector Seven', collectorCode: 'COL-007' };
   const entries = [{
+    mccFarmerId: 42,
     farmerCode: 'F-42',
     farmerName: 'Example Farmer',
     milkQuantity: 10,
     milkPrice: 400,
+    transportRatePerLiter: 2,
+    transportAmount: 20,
     grossAmount: 4000,
     igipande: 100,
     avance: 50,
     ibindi: 25,
     ejoheza: 500,
-    netPayable: 3325,
+    netPayable: 3305,
   }];
+  entries.push(
+    { ...entries[0] },
+    {
+      mccFarmerId: 43,
+      farmerCode: 'F-43',
+      farmerName: 'Blank Farmer',
+      milkQuantity: null,
+    },
+    {
+      mccFarmerId: 44,
+      farmerCode: 'F-44',
+      farmerName: 'Zero Farmer',
+      milkQuantity: 0,
+      milkPrice: 400,
+      transportRatePerLiter: 2,
+      transportAmount: 0,
+      grossAmount: 0,
+      igipande: 0,
+      avance: 0,
+      ibindi: 0,
+      ejoheza: 0,
+      netPayable: 0,
+    }
+  );
   const displayedAmounts = calculateFarmerPeriodAmounts(entries[0]);
   assert.equal(displayedAmounts.ejoheza, entries[0].ejoheza);
   assert.equal(displayedAmounts.netPayable, entries[0].netPayable);
@@ -808,8 +946,11 @@ test('Mode B report exports contain only the persisted farmer register, not Coll
   const pdfText = (await parsedPdf.getPage(1).then((page) => page.getTextContent()))
     .items.map((item) => item.str).join(' ');
   assert.match(pdfText, /Example Farmer/);
+  assert.match(pdfText, /Zero Farmer/);
+  assert.doesNotMatch(pdfText, /Blank Farmer/);
+  assert.equal((pdfText.match(/Example Farmer/g) || []).length, 1);
   assert.match(pdfText, /500/);
-  assert.match(pdfText, /3,325/);
+  assert.match(pdfText, /3,305/);
 
   const excel = await mccExcelService.generateFarmerPeriodRegisterExcel({
     org: { orgName: 'Test MCC' },
@@ -820,23 +961,35 @@ test('Mode B report exports contain only the persisted farmer register, not Coll
   const workbook = XLSX.read(excel, { type: 'buffer' });
   const rows = XLSX.utils.sheet_to_json(workbook.Sheets['Farmer Period Register'], { header: 1 });
   assert.equal(rows[3][1], collector.name);
-  assert.equal(rows[10][2], 'Example Farmer');
-  assert.equal(rows[10][13], displayedAmounts.ejoheza);
-  assert.equal(rows[10][14], 3325);
-  assert.equal(rows[12][13], displayedAmounts.ejoheza);
-  assert.equal(rows[12][14], displayedAmounts.netPayable);
+  const exampleRow = rows.find((row) => row[2] === 'Example Farmer');
+  const zeroRow = rows.find((row) => row[2] === 'Zero Farmer');
+  const totalRow = rows.find((row) => row[0] === 'TOTAL');
+  assert.ok(exampleRow);
+  assert.ok(zeroRow);
+  assert.equal(rows.some((row) => row[2] === 'Blank Farmer'), false);
+  assert.equal(rows.filter((row) => row[2] === 'Example Farmer').length, 1);
+  assert.equal(exampleRow[10], 20);
+  assert.equal(exampleRow[14], displayedAmounts.ejoheza);
+  assert.equal(exampleRow[15], 3305);
+  assert.equal(zeroRow[7], 0);
+  assert.equal(totalRow[10], 20);
+  assert.equal(totalRow[14], displayedAmounts.ejoheza);
+  assert.equal(totalRow[15], displayedAmounts.netPayable);
   assert.equal(rows.some((row) => row.some((cell) => String(cell).includes('Collector personal payroll'))), false);
 
   const fractionalEntry = {
+    mccFarmerId: 43,
     farmerName: 'Fractional Farmer',
     milkQuantity: 0.01,
     milkPrice: 400,
+    transportRatePerLiter: 1.25,
+    transportAmount: 0.01,
     grossAmount: 4,
     igipande: 3,
     avance: 0,
     ibindi: 0,
     ejoheza: 0.5,
-    netPayable: 0.5,
+    netPayable: 0.49,
   };
   const fractionalAmounts = calculateFarmerPeriodAmounts(fractionalEntry);
   const fractionalPdf = await mccPdfService.renderFarmerPeriodRegister({
@@ -858,8 +1011,9 @@ test('Mode B report exports contain only the persisted farmer register, not Coll
   });
   const fractionalWorkbook = XLSX.read(fractionalExcel, { type: 'buffer' });
   const fractionalRows = XLSX.utils.sheet_to_json(fractionalWorkbook.Sheets['Farmer Period Register'], { header: 1 });
-  assert.equal(fractionalRows[10][13], fractionalAmounts.ejoheza);
-  assert.equal(fractionalRows[10][14], fractionalAmounts.netPayable);
+  assert.equal(fractionalRows[11][10], fractionalAmounts.transportAmount);
+  assert.equal(fractionalRows[11][14], fractionalAmounts.ejoheza);
+  assert.equal(fractionalRows[11][15], fractionalAmounts.netPayable);
   const periodicRegister = fs.readFileSync(path.join(root, 'components/mcc/mcc-periodic-register.tsx'), 'utf8');
   assert.match(periodicRegister, /calculateFarmerPeriodAmounts\(entry\)/);
   assert.match(periodicRegister, /maximumFractionDigits: 2/);
@@ -869,22 +1023,25 @@ test('Mode B finalized reports consolidate immutable period snapshots without cu
   function finalizedRegister(milkQuantity, igipande) {
     const grossAmount = milkQuantity * 400;
     const ejoheza = milkQuantity * 50;
+    const transportAmount = milkQuantity * 2;
     return {
       mccCollectorId: 7,
       collectorName: 'Collector Seven',
       snapshotData: {
         entries: [{
-          mccFarmerId: 42,
-          farmerCode: 'F-42',
-          farmerName: 'Historical Farmer',
-          milkQuantity,
-          milkPrice: 400,
-          grossAmount,
+          mcc_farmer_id: 42,
+          farmer_code: 'F-42',
+          farmer_name: 'Historical Farmer',
+          milk_quantity: milkQuantity,
+          milk_price: 400,
+          gross_amount: grossAmount,
+          transport_rate_per_liter: 2,
+          transport_amount: transportAmount,
           ejoheza,
           igipande,
           avance: 0,
           ibindi: 0,
-          netPayable: grossAmount - ejoheza - igipande,
+          net_payable: grossAmount - ejoheza - igipande - transportAmount,
         }],
       },
     };
@@ -914,8 +1071,11 @@ test('Mode B finalized reports consolidate immutable period snapshots without cu
   assert.equal(firstHalf.farmers[0].totalLiters, 8);
   assert.equal(firstHalf.farmers[0].grossAmount, 3200);
   assert.equal(firstHalf.farmers[0].ejohezaAmount, 400);
+  assert.equal(firstHalf.farmers[0].transportAmount, 16);
+  assert.equal(firstHalf.collectors[0].transportCreditAmount, 16);
+  assert.equal(firstHalf.totalFarmerTransport, 16);
   assert.equal(firstHalf.farmers[0].otherDeductionsAmount, 200);
-  assert.equal(firstHalf.farmers[0].netAmount, 2600);
+  assert.equal(firstHalf.farmers[0].netAmount, 2584);
   assert.equal(firstHalf.totalEjoheza, 0);
   assert.equal(firstHalf.totalDeductions, 0);
 
@@ -929,7 +1089,9 @@ test('Mode B finalized reports consolidate immutable period snapshots without cu
   assert.match(firstHalfPdfText, /Historical Farmer/);
   assert.match(firstHalfPdfText, /3,200/);
   assert.match(firstHalfPdfText, /400/);
-  assert.match(firstHalfPdfText, /2,600/);
+  assert.match(firstHalfPdfText, /2,584/);
+  assert.match(firstHalfPdfText, /Transport deducted from farmers and credited separately from Collector payroll/);
+  assert.match(firstHalfPdfText, /Collector Seven: 16 RWF/);
 
   const distributionPdf = await mccPdfService.renderConsolidatedFarmerDistribution({
     org: { orgName: 'Test MCC' },
@@ -949,8 +1111,11 @@ test('Mode B finalized reports consolidate immutable period snapshots without cu
   const farmerAccountingRows = XLSX.utils.sheet_to_json(firstHalfWorkbook.Sheets['Farmer Accounting'], { header: 1 });
   assert.ok(farmerAccountingRows.some((row) => row[0] === 'Farmer gross (RWF):' && row[1] === 3200));
   assert.ok(farmerAccountingRows.some((row) => row[0] === 'Farmer Ejoheza (RWF):' && row[1] === 400));
-  assert.ok(farmerAccountingRows.some((row) => row[0] === 'Farmer total deductions (RWF):' && row[1] === 600));
-  assert.ok(farmerAccountingRows.some((row) => row[0] === 'Farmer net payable (RWF):' && row[1] === 2600));
+  assert.ok(farmerAccountingRows.some((row) => row[0] === 'Transport deducted from farmers (RWF):' && row[1] === 16));
+  assert.ok(farmerAccountingRows.some((row) => row[0] === 'Transport credited to Collectors, separate from payroll (RWF):' && row[1] === 16));
+  assert.ok(farmerAccountingRows.some((row) => row[0] === 'Farmer total deductions (RWF):' && row[1] === 616));
+  assert.ok(farmerAccountingRows.some((row) => row[0] === 'Farmer net payable (RWF):' && row[1] === 2584));
+  assert.ok(farmerAccountingRows.some((row) => row[0] === 'Collector Seven' && row[2] === 16));
   const collectorPayrollRows = XLSX.utils.sheet_to_json(firstHalfWorkbook.Sheets['15-Day Summary'], { header: 1 });
   assert.ok(collectorPayrollRows.some((row) => row[0] === 'Agaciro Mbisi Yose (Total Gross Value RWF):' && row[1] === firstHalf.totalGross));
 
@@ -978,8 +1143,14 @@ test('Mode B finalized reports consolidate immutable period snapshots without cu
   assert.equal(monthly.farmers[0].grossAmount, 4000);
   assert.equal(monthly.farmers[0].ejohezaAmount, 500);
   assert.equal(monthly.farmers[0].otherDeductionsAmount, 200);
-  assert.equal(monthly.farmers[0].deductionsAmount, 700);
-  assert.equal(monthly.farmers[0].netAmount, 3300);
+  assert.equal(monthly.farmers[0].transportAmount, 20);
+  assert.equal(monthly.farmers[0].deductionsAmount, 720);
+  assert.equal(monthly.farmers[0].netAmount, 3280);
+  assert.equal(monthly.farmers[0].period1TransportAmount, 16);
+  assert.equal(monthly.farmers[0].period2TransportAmount, 4);
+  assert.equal(monthly.collectors[0].transportCreditAmount, 20);
+  assert.equal(monthly.totalFarmerTransport, 20);
+  assert.equal(monthly.totalCollectorTransportCredits, 20);
   assert.equal(monthly.totalFarmerVolume, 10);
   assert.equal(monthly.totalEjoheza, 0);
   assert.equal(monthly.totalDeductions, 0);
@@ -988,8 +1159,26 @@ test('Mode B finalized reports consolidate immutable period snapshots without cu
   assert.equal(monthly.totalFarmerVolume, 10);
   assert.equal(monthly.totalFarmerGross, 4000);
   assert.equal(monthly.totalFarmerEjoheza, 500);
-  assert.equal(monthly.totalFarmerDeductions, 700);
-  assert.equal(monthly.totalFarmerNet, 3300);
+  assert.equal(monthly.totalFarmerTransport, 20);
+  assert.equal(monthly.totalFarmerDeductions, 720);
+  assert.equal(monthly.totalFarmerNet, 3280);
+
+  const monthlyPdf = await mccPdfService.renderMonthlyAccountingReport({
+    org: { orgName: 'Test MCC' }, year: 2026, month: 11, monthly,
+  });
+  const monthlyPdfText = await extractPdfText(monthlyPdf);
+  assert.match(monthlyPdfText, /Collector Seven: 20 RWF/);
+  assert.match(monthlyPdfText, /3,280/);
+
+  const monthlyExcel = await mccExcelService.generateMonthlySummaryExcel({
+    org: { orgName: 'Test MCC' }, year: 2026, month: 11, monthly,
+  });
+  const monthlyWorkbook = XLSX.read(monthlyExcel, { type: 'buffer' });
+  const monthlyFarmerRows = XLSX.utils.sheet_to_json(
+    monthlyWorkbook.Sheets['Monthly Beneficiaries'], { header: 1 }
+  );
+  assert.ok(monthlyFarmerRows.some((row) => row[0] === 'Transport credited to Collectors, separate from payroll (RWF):' && row[1] === 20));
+  assert.ok(monthlyFarmerRows.some((row) => row[0] === 'Collector Seven' && row[2] === 20));
 
   const partialMonthly = await mccService.getMonthlyConsolidation({
     ownerUserId: 99,
@@ -1012,25 +1201,25 @@ test('Mode B finalized reports consolidate immutable period snapshots without cu
     month: 11,
     monthly: partialMonthly,
   });
-  const monthlyPdfText = await extractPdfText(partialPdf);
-  assert.match(monthlyPdfText, /PERIOD 1: FINALIZED/);
-  assert.match(monthlyPdfText, /PERIOD 2: NOT FINALIZED/);
-  assert.match(monthlyPdfText, /Historical Farmer/);
-  assert.match(monthlyPdfText, /3,200/);
-  assert.match(monthlyPdfText, /2,600/);
+  const partialMonthlyPdfText = await extractPdfText(partialPdf);
+  assert.match(partialMonthlyPdfText, /PERIOD 1: FINALIZED/);
+  assert.match(partialMonthlyPdfText, /PERIOD 2: NOT FINALIZED/);
+  assert.match(partialMonthlyPdfText, /Historical Farmer/);
+  assert.match(partialMonthlyPdfText, /3,200/);
+  assert.match(partialMonthlyPdfText, /2,584/);
 
-  const monthlyExcel = await mccExcelService.generateMonthlySummaryExcel({
+  const partialMonthlyExcel = await mccExcelService.generateMonthlySummaryExcel({
     org: { orgName: 'Test MCC' },
     year: 2026,
     month: 11,
     monthly: partialMonthly,
   });
-  const monthlyWorkbook = XLSX.read(monthlyExcel, { type: 'buffer' });
-  const monthlyRows = XLSX.utils.sheet_to_json(monthlyWorkbook.Sheets['Monthly Consolidation'], { header: 1 });
+  const partialMonthlyWorkbook = XLSX.read(partialMonthlyExcel, { type: 'buffer' });
+  const monthlyRows = XLSX.utils.sheet_to_json(partialMonthlyWorkbook.Sheets['Monthly Consolidation'], { header: 1 });
   assert.ok(monthlyRows.some((row) => row[0] === 'Farmer register Period 2 (16–end):' && row[1] === 'Not finalized'));
-  const monthlyFarmerRows = XLSX.utils.sheet_to_json(monthlyWorkbook.Sheets['Monthly Beneficiaries'], { header: 1 });
-  assert.ok(monthlyFarmerRows.some((row) => row[0] === 'Farmer total deductions (RWF):' && row[1] === 600));
-  assert.ok(monthlyFarmerRows.some((row) => row[0] === 'Farmer net payable (RWF):' && row[1] === 2600));
+  const partialMonthlyFarmerRows = XLSX.utils.sheet_to_json(partialMonthlyWorkbook.Sheets['Monthly Beneficiaries'], { header: 1 });
+  assert.ok(partialMonthlyFarmerRows.some((row) => row[0] === 'Farmer total deductions (RWF):' && row[1] === 616));
+  assert.ok(partialMonthlyFarmerRows.some((row) => row[0] === 'Farmer net payable (RWF):' && row[1] === 2584));
 
   const draftOnlySummary = {
     settings: { accountingMode: 'MODE_B' },

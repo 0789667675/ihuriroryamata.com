@@ -33,6 +33,7 @@ export interface MCCCollector {
   location: string | null;
   customPricePerLiter: number | null;
   customAdditionalRate: number | null;
+  transportRatePerLiter: number | null;
   status: 'active' | 'inactive';
   farmerCount?: number;
   totalLiters?: number;
@@ -51,6 +52,7 @@ export interface MCCFarmer {
   collectorName?: string;
   collectorCode?: string;
   totalLiters?: number;
+  ejohezaAmount?: number;
 }
 
 export interface MCCDailyMilk {
@@ -85,6 +87,7 @@ export interface MCCFinancial {
   amount: number;
   notes: string | null;
   collectorName?: string;
+  collectorCode?: string;
   farmerName?: string;
 }
 

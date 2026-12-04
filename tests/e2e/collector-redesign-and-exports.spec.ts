@@ -369,6 +369,9 @@ test.describe('Collector Redesign & MCC Non-Duplicate Safe Exports', () => {
     expect(stateColors[0]).toBe('rgb(22, 129, 171)');
     expect(stateColors[0]).not.toEqual(stateColors[1]);
     const disabledCursor = await selectedMode.evaluate((button) => {
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Expected the farmer selection control to be a button.');
+      }
       button.disabled = true;
       const cursor = getComputedStyle(button).cursor;
       button.disabled = false;
