@@ -63,6 +63,7 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [periodType, setPeriodType] = useState<'first-half' | 'second-half'>('first-half');
   const [collectors, setCollectors] = useState<Array<{ id: number; name: string; collectorCode?: string }>>([]);
+  const [collectorsLoading, setCollectorsLoading] = useState(true);
   const [collectorId, setCollectorId] = useState('');
   const [register, setRegister] = useState<Register | null>(null);
   const [registerKey, setRegisterKey] = useState('');
@@ -140,6 +141,8 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
       setCollectors(body);
     } catch (reason: any) {
       setError(reason.message || 'Failed to load collectors.');
+    } finally {
+      setCollectorsLoading(false);
     }
   };
 
@@ -378,11 +381,13 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
     && Boolean(visibleRegister?.status === 'Draft' && signatureRecordedForVersion);
 
   return (
-    <div className="mcc-container">
-      <div className="mcc-card">
+    <div className="mcc-container mcc-periodic-register">
+      <div className="mcc-card mcc-periodic-card">
         <div className="mcc-card-header-row">
           <div>
-            <div className="mcc-badge mcc-badge-primary">{isEn ? 'MODE B WORKFLOW' : 'UBURYO B - MODE B'}</div>
+            <div className="mcc-badge-row">
+              <span className="mcc-badge mcc-badge-primary">{isEn ? 'MODE B WORKFLOW' : 'UBURYO B - MODE B'}</span>
+            </div>
             <h1 className="mcc-card-title">{isEn ? 'Farmer Periodic Accounting / Ibaruramari ry’Aborozi' : 'Ibaruramari ry’Aborozi - Farmer Periodic Accounting'}</h1>
             <p className="mcc-card-subtitle">
               {isEn ? 'Enter completed 15-day farmer totals, save the draft, have the Collector sign physically, then finalize in the MCC.' : 'Injiza igiteranyo cy’iminsi 15, ubike igishushanyo, umucunda agishyireho umukono, urangize muri MCC.'}
@@ -393,48 +398,67 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
         {error ? <div className="mcc-alert-error" role="alert">{error}</div> : null}
         {notice ? <div className="mcc-alert-success" role="status">{notice}</div> : null}
 
-        <div className="mcc-toolbar-row">
+        <div className="mcc-periodic-selectors">
             <label className="mcc-label">{isEn ? 'Collector' : 'Umucunda'}
-              <select value={collectorId} onChange={(event) => setCollectorId(event.target.value)}>
+              <select className="mcc-select" value={collectorId} onChange={(event) => setCollectorId(event.target.value)}>
                 <option value="">—</option>
                 {collectors.map((collector) => <option key={collector.id} value={collector.id}>{collector.collectorCode ? `${collector.collectorCode} · ` : ''}{collector.name}</option>)}
               </select>
             </label>
-            <label className="mcc-label">{isEn ? 'Year' : 'Umwaka'}<input type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(Number(event.target.value))} /></label>
-            <label className="mcc-label">{isEn ? 'Month' : 'Ukwezi'}<input type="number" min="1" max="12" value={month} onChange={(event) => setMonth(Number(event.target.value))} /></label>
+            <label className="mcc-label">{isEn ? 'Year' : 'Umwaka'}<input className="mcc-input" type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(Number(event.target.value))} /></label>
+            <label className="mcc-label">{isEn ? 'Month' : 'Ukwezi'}<input className="mcc-input" type="number" min="1" max="12" value={month} onChange={(event) => setMonth(Number(event.target.value))} /></label>
             <label className="mcc-label">{isEn ? 'Period' : 'Igihe'}
-              <select value={periodType} onChange={(event) => setPeriodType(event.target.value as 'first-half' | 'second-half')}>
+              <select className="mcc-select" value={periodType} onChange={(event) => setPeriodType(event.target.value as 'first-half' | 'second-half')}>
                 <option value="first-half">1–15</option>
                 <option value="second-half">16–end</option>
               </select>
             </label>
         </div>
 
-        {visibleLoading ? <div className="mcc-loading">{isEn ? 'Loading...' : 'Gutegereza...'}</div> : null}
+        {visibleLoading ? <div className="mcc-loading" role="status">{isEn ? 'Loading...' : 'Gutegereza...'}</div> : null}
+        {!collectorId && !visibleLoading && !error ? (
+          <div className="mcc-periodic-empty" role="status">
+            {collectorsLoading
+              ? (isEn ? 'Loading Collectors...' : 'Gutegereza abacunda...')
+              : collectors.length
+                ? (isEn ? 'Select a Collector and period to view the farmer register.' : 'Hitamo umucunda n’igihe kugira ngo urebe ibaruramari ry’aborozi.')
+                : (isEn ? 'No Collectors are available for this MCC.' : 'Nta bacunda bahari muri iyi MCC.')}
+          </div>
+        ) : null}
 
         {visibleRegister ? (
           <>
-            <div className="mcc-alert-info">
+            <div className="mcc-periodic-status">
               <strong>{visibleRegister.status}</strong>
               <span> · v{visibleRegister.version} · {visibleRegister.startDate} – {visibleRegister.endDate}</span>
             </div>
             {visibleRegister.configuration?.savedForPeriod ? (
-              <div className="mcc-alert-info">
-                <strong>{isEn ? 'Saved period configuration' : 'Igenamiterere ryabitswe kuri iki gihe'}</strong>
-                <span> · {isEn ? 'Milk price' : 'Igiciro cy’amata'}: {formatRwf(Number(visibleRegister.configuration.milkPrice))} RWF/L</span>
-                <span> · {isEn ? 'Transport rate' : 'Amafaranga yo gutwara'}: {formatRwf(Number(visibleRegister.configuration.transportRatePerLiter))} RWF/L</span>
-              </div>
-            ) : null}
-            {visibleRegister.collector?.customAdditionalRate != null ? (
-              <div className="mcc-alert-info">
-                {isEn ? 'Collector bonus (separate from farmer deductions and transport)' : 'Bonus y’umucunda (itandukanye n’ibikurwa ku mworozi n’itwara)'}:
-                {' '}{formatRwf(Number(visibleRegister.collector.customAdditionalRate))} RWF/L
+              <div className="mcc-periodic-config-summary">
+                <h2>{isEn ? 'Saved period configuration' : 'Igenamiterere ryabitswe kuri iki gihe'}</h2>
+                <dl>
+                  <div>
+                    <dt>{isEn ? 'Milk price' : 'Igiciro cy’amata'}</dt>
+                    <dd>{formatRwf(Number(visibleRegister.configuration.milkPrice))} RWF/L</dd>
+                  </div>
+                  <div>
+                    <dt>{isEn ? 'Transport rate' : 'Amafaranga yo gutwara'}</dt>
+                    <dd>{formatRwf(Number(visibleRegister.configuration.transportRatePerLiter))} RWF/L</dd>
+                  </div>
+                  <div className="mcc-periodic-bonus">
+                    <dt>{isEn
+                      ? 'Collector bonus (separate from farmer deductions and transport)'
+                      : 'Bonus y’umucunda (itandukanye n’ibikurwa ku mworozi n’itwara)'}</dt>
+                    <dd>{visibleRegister.collector?.customAdditionalRate != null
+                      ? `${formatRwf(Number(visibleRegister.collector.customAdditionalRate))} RWF/L`
+                      : '—'}</dd>
+                  </div>
+                </dl>
               </div>
             ) : null}
             {visibleRegister.status === 'Draft' ? (
-              <div className={visibleRegister.configuration?.milkPrice == null || visibleRegister.configuration?.transportRatePerLiter == null
-                ? 'mcc-alert-error'
-                : 'mcc-alert-info'} role={visibleRegister.configuration?.milkPrice == null || visibleRegister.configuration?.transportRatePerLiter == null ? 'alert' : undefined}>
+              <div className={`mcc-periodic-config-form ${visibleRegister.configuration?.milkPrice == null || visibleRegister.configuration?.transportRatePerLiter == null
+                ? 'is-invalid'
+                : ''}`} role={visibleRegister.configuration?.milkPrice == null || visibleRegister.configuration?.transportRatePerLiter == null ? 'alert' : undefined}>
                 <strong>{visibleRegister.configuration?.savedForPeriod
                   ? (isEn ? 'Change period configuration' : 'Hindura igenamiterere ry’igihe')
                   : (isEn ? 'Confirm configuration for this period' : 'Emeza igenamiterere ry’iki gihe')}</strong>
@@ -449,21 +473,23 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
                 {visibleRegister.configuration?.transportRatePerLiter == null ? (
                   <div>{isEn ? 'Missing: transport charge rate (RWF/L).' : 'Ntihari amafaranga yo gutwara (RWF/L).'}</div>
                 ) : null}
-                <div className="mcc-toolbar-row">
+                <div className="mcc-periodic-config-fields">
                   <label className="mcc-label">{isEn ? 'Milk purchase price (RWF/L)' : 'Igiciro cy’amata (RWF/L)'}
-                    <input type="number" min="0.01" step="0.01" value={configPrice} onChange={(event) => setConfigPrice(event.target.value)} />
+                    <input className="mcc-input" type="number" min="0.01" step="0.01" value={configPrice} onChange={(event) => setConfigPrice(event.target.value)} />
                   </label>
                   <label className="mcc-label">{isEn ? 'Transport charge rate (RWF/L)' : 'Amafaranga yo gutwara (RWF/L)'}
-                    <input type="number" min="0" step="0.01" value={configTransportRate} onChange={(event) => setConfigTransportRate(event.target.value)} />
+                    <input className="mcc-input" type="number" min="0" step="0.01" value={configTransportRate} onChange={(event) => setConfigTransportRate(event.target.value)} />
                   </label>
                   <button type="button" className="mcc-btn mcc-btn-primary" disabled={configSaving || saving} onClick={() => void saveCollectorConfiguration()}>
-                    {configSaving ? '...' : (isEn ? 'Save period configuration' : 'Bika igenamiterere ry’igihe')}
+                    {configSaving
+                      ? (isEn ? 'Saving...' : 'Birabikwa...')
+                      : (isEn ? 'Save period configuration' : 'Bika igenamiterere ry’igihe')}
                   </button>
                 </div>
               </div>
             ) : null}
             {visibleRegister.managerConfirmedAt ? (
-              <div className="mcc-alert-info" aria-label={isEn ? 'Register confirmation history' : 'Amateka yo kwemeza ibaruramari'}>
+              <div className="mcc-periodic-status" aria-label={isEn ? 'Register confirmation history' : 'Amateka yo kwemeza ibaruramari'}>
                 <span>{isEn ? 'Manager finalized' : 'Umuyobozi yarangije'}: {visibleRegister.finalizedByName || '—'} · {new Date(visibleRegister.managerConfirmedAt).toLocaleString()}</span>
               </div>
             ) : null}
@@ -479,10 +505,11 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
                 </ol>
               </details>
             ) : null}
-            <div className="mcc-toolbar-row">
-              <label className="mcc-label" style={{ minWidth: '280px' }}>
+            <div className="mcc-periodic-search-row">
+              <label className="mcc-label">
                 {isEn ? 'Search farmers' : 'Shakisha umworozi'}
                 <input
+                  className="mcc-input"
                   type="search"
                   value={farmerSearch}
                   onChange={(event) => setFarmerSearch(event.target.value)}
@@ -491,52 +518,57 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
               </label>
               {normalizedSearch ? <span role="status">{filteredDisplayedEntries.length} {isEn ? 'result(s)' : 'igisubizo'}</span> : null}
             </div>
-            <div className="mcc-table-wrap">
-              <table className="mcc-table">
+            <div className="mcc-periodic-table-wrap">
+              <table className="mcc-table mcc-periodic-table">
                 <thead><tr><th>{isEn ? 'Farmer / payment details' : 'Umworozi / amakuru y’ubwishyu'}</th><th>{isEn ? 'Period litres' : 'Litiro z’igihe'}</th><th>{isEn ? 'Gross' : 'Mbisi'}</th><th>{isEn ? 'Transport charge' : 'Amafaranga y’itwara'}</th><th>Igipande</th><th>Avance</th><th>Ibindi</th><th>Ejoheza</th><th>{isEn ? 'Net payable' : 'Ayishyurwa'}</th><th>{isEn ? 'Notes' : 'Ibisobanuro'}</th></tr></thead>
                 <tbody>
                   {filteredDisplayedEntries.map(({ entry, amounts }) => {
                     const index = visibleRegister.entries.findIndex((row) => row.mccFarmerId === entry.mccFarmerId);
                     return (
                     <tr key={entry.mccFarmerId}>
-                      <td><strong>{entry.farmerName}</strong><br /><small>{entry.farmerCode || '—'} · {entry.nationalId || '—'} · {entry.phone || '—'} · {entry.bankName || (isEn ? 'Owner line' : 'Konti y’umworozi')} · {entry.accountNumber || '—'}</small></td>
-                      <td><input type="number" min="0" step="0.01" value={entry.milkQuantity ?? ''} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'milkQuantity', event.target.value)} /></td>
-                      <td>{formatRwf(amounts.grossAmount)} RWF</td>
-                      <td>{formatRwf(amounts.transportAmount)} RWF</td>
-                      <td><input type="number" min="0" step="0.01" value={entry.igipande} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'igipande', event.target.value)} /></td>
-                      <td><input type="number" min="0" step="0.01" value={entry.avance} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'avance', event.target.value)} /></td>
-                      <td><input type="number" min="0" step="0.01" value={entry.ibindi} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'ibindi', event.target.value)} /></td>
-                      <td>{formatRwf(amounts.ejoheza)} RWF</td>
-                      <td><strong>{formatRwf(amounts.netPayable)} RWF</strong></td>
-                      <td><input type="text" value={entry.remarks || ''} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'remarks', event.target.value)} /></td>
+                      <td data-label={isEn ? 'Farmer / payment details' : 'Umworozi / amakuru y’ubwishyu'} className="mcc-periodic-farmer">
+                        <strong>{entry.farmerName}</strong>
+                        <small>{entry.farmerCode || '—'} · {entry.nationalId || '—'} · {entry.phone || '—'} · {entry.bankName || (isEn ? 'Owner line' : 'Konti y’umworozi')} · {entry.accountNumber || '—'}</small>
+                      </td>
+                      <td data-label={isEn ? 'Period litres' : 'Litiro z’igihe'}><input aria-label={`${isEn ? 'Period litres' : 'Litiro z’igihe'} — ${entry.farmerName}`} type="number" min="0" step="0.01" value={entry.milkQuantity ?? ''} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'milkQuantity', event.target.value)} /></td>
+                      <td data-label={isEn ? 'Gross' : 'Mbisi'}>{formatRwf(amounts.grossAmount)} RWF</td>
+                      <td data-label={isEn ? 'Transport charge' : 'Amafaranga y’itwara'}>{formatRwf(amounts.transportAmount)} RWF</td>
+                      <td data-label="Igipande"><input aria-label={`Igipande — ${entry.farmerName}`} type="number" min="0" step="0.01" value={entry.igipande} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'igipande', event.target.value)} /></td>
+                      <td data-label="Avance"><input aria-label={`Avance — ${entry.farmerName}`} type="number" min="0" step="0.01" value={entry.avance} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'avance', event.target.value)} /></td>
+                      <td data-label="Ibindi"><input aria-label={`Ibindi — ${entry.farmerName}`} type="number" min="0" step="0.01" value={entry.ibindi} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'ibindi', event.target.value)} /></td>
+                      <td data-label="Ejoheza">{formatRwf(amounts.ejoheza)} RWF</td>
+                      <td data-label={isEn ? 'Net payable' : 'Ayishyurwa'} className="mcc-periodic-net"><strong>{formatRwf(amounts.netPayable)} RWF</strong></td>
+                      <td data-label={isEn ? 'Notes' : 'Ibisobanuro'}><input aria-label={`${isEn ? 'Notes' : 'Ibisobanuro'} — ${entry.farmerName}`} type="text" value={entry.remarks || ''} disabled={visibleRegister.status !== 'Draft' || !periodConfigurationReady} onChange={(event) => updateEntry(index, 'remarks', event.target.value)} /></td>
                     </tr>
                     );
                   })}
-                  {normalizedSearch && filteredDisplayedEntries.length === 0 ? <tr><td colSpan={10}>{isEn ? 'No farmers match your search.' : 'Nta mworozi uhuye n’icyo washakishije.'}</td></tr> : null}
-                  {!normalizedSearch && visibleRegister.entries.length === 0 ? <tr><td colSpan={10}>{isEn ? 'No farmers were assigned to this Collector for this period.' : 'Nta bororozi bashamikiye kuri uyu mucunda muri iki gihe.'}</td></tr> : null}
+                  {normalizedSearch && filteredDisplayedEntries.length === 0 ? <tr className="mcc-periodic-empty-row"><td colSpan={10}>{isEn ? 'No farmers match your search.' : 'Nta mworozi uhuye n’icyo washakishije.'}</td></tr> : null}
+                  {!normalizedSearch && visibleRegister.entries.length === 0 ? <tr className="mcc-periodic-empty-row"><td colSpan={10}>{isEn ? 'No farmers were assigned to this Collector for this period.' : 'Nta bororozi bashamikiye kuri uyu mucunda muri iki gihe.'}</td></tr> : null}
                   {visibleRegister.entries.length > 0 ? (
-                    <tr>
-                      <th>{isEn ? 'TOTAL' : 'IGITERANYO'}</th>
-                      <th>{periodTotals.liters.toLocaleString()}</th>
-                      <th>{formatRwf(periodTotals.gross)} RWF</th>
-                      <th>{formatRwf(periodTotals.transport)} RWF</th>
-                      <th>{formatRwf(periodTotals.igipande)} RWF</th>
-                      <th>{formatRwf(periodTotals.avance)} RWF</th>
-                      <th>{formatRwf(periodTotals.ibindi)} RWF</th>
-                      <th>{formatRwf(periodTotals.ejoheza)} RWF</th>
-                      <th>{formatRwf(periodTotals.net)} RWF</th>
-                      <th />
+                    <tr className="mcc-periodic-total-row">
+                      <td data-label={isEn ? 'Total' : 'Igiteranyo'} className="mcc-periodic-total-label">{isEn ? 'TOTAL' : 'IGITERANYO'}</td>
+                      <td data-label={isEn ? 'Period litres' : 'Litiro z’igihe'}>{periodTotals.liters.toLocaleString()}</td>
+                      <td data-label={isEn ? 'Gross' : 'Mbisi'}>{formatRwf(periodTotals.gross)} RWF</td>
+                      <td data-label={isEn ? 'Transport charge' : 'Amafaranga y’itwara'}>{formatRwf(periodTotals.transport)} RWF</td>
+                      <td data-label="Igipande">{formatRwf(periodTotals.igipande)} RWF</td>
+                      <td data-label="Avance">{formatRwf(periodTotals.avance)} RWF</td>
+                      <td data-label="Ibindi">{formatRwf(periodTotals.ibindi)} RWF</td>
+                      <td data-label="Ejoheza">{formatRwf(periodTotals.ejoheza)} RWF</td>
+                      <td data-label={isEn ? 'Net payable' : 'Ayishyurwa'} className="mcc-periodic-net">{formatRwf(periodTotals.net)} RWF</td>
+                      <td data-label={isEn ? 'Notes' : 'Ibisobanuro'}>—</td>
                     </tr>
                   ) : null}
                 </tbody>
               </table>
             </div>
 
-            <div className="mcc-hero-actions">
-                {visibleRegister.status === 'Draft' ? <button className="mcc-btn mcc-btn-secondary" type="button" disabled={saving || !periodConfigurationReady} onClick={() => void saveRegister()}>{saving ? '...' : (isEn ? 'Save draft' : 'Bika igishushanyo')}</button> : null}
-                {visibleRegister.status === 'Draft' && visibleRegister.id && !collectorSignatureCurrent ? <button className="mcc-btn mcc-btn-secondary" type="button" disabled={saving || dirty || !periodConfigurationReady} onClick={() => void recordCollectorSignature()}>{isEn ? 'Record Collector physical signature' : 'Andika umukono w’umucunda'}</button> : null}
-                {collectorSignatureCurrent ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving} onClick={() => void finalizeRegister()}>{isEn ? 'Manager final confirmation' : 'Umuyobozi yemeze burundu'}</button> : null}
-                {dirty && signatureRecordedForVersion ? <span role="status">{isEn ? 'Save changes and record the Collector signature again before finalizing.' : 'Bika impinduka wongere wandike umukono w’umucunda mbere yo kurangiza.'}</span> : null}
+            <div className="mcc-periodic-actions">
+              <div className="mcc-periodic-action-group">
+                {visibleRegister.status === 'Draft' ? <button className="mcc-btn mcc-btn-secondary" type="button" disabled={saving || !periodConfigurationReady} onClick={() => void saveRegister()}>{saving ? (isEn ? 'Saving...' : 'Birabikwa...') : (isEn ? 'Save draft' : 'Bika igishushanyo')}</button> : null}
+                {visibleRegister.status === 'Draft' && visibleRegister.id && !collectorSignatureCurrent ? <button className="mcc-btn mcc-btn-secondary" type="button" disabled={saving || dirty || !periodConfigurationReady} onClick={() => void recordCollectorSignature()}>{saving ? (isEn ? 'Saving...' : 'Birabikwa...') : (isEn ? 'Record Collector physical signature' : 'Andika umukono w’umucunda')}</button> : null}
+                {collectorSignatureCurrent ? <button className="mcc-btn mcc-btn-primary" type="button" disabled={saving} onClick={() => void finalizeRegister()}>{saving ? (isEn ? 'Saving...' : 'Birabikwa...') : (isEn ? 'Manager final confirmation' : 'Umuyobozi yemeze burundu')}</button> : null}
+              </div>
+              <div className="mcc-periodic-action-group">
                 {visibleRegister.id ? (
                   <>
                     <a className="mcc-btn mcc-btn-secondary" aria-disabled={dirty} href={dirty ? undefined : `/api/mcc/pdf?documentType=farmer_period_register&collectorId=${collectorId}&periodType=${periodType}&year=${year}&month=${month}`}>
@@ -547,7 +579,11 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
                     </a>
                   </>
                 ) : null}
+              </div>
+              <div className="mcc-periodic-action-messages">
+                {dirty && signatureRecordedForVersion ? <span role="status">{isEn ? 'Save changes and record the Collector signature again before finalizing.' : 'Bika impinduka wongere wandike umukono w’umucunda mbere yo kurangiza.'}</span> : null}
                 {dirty ? <span role="status">{isEn ? 'Unsaved changes — save to recalculate and export.' : 'Hari impinduka zitabitswe — bika kugira ngo ubare kandi wohereze hanze.'}</span> : null}
+              </div>
             </div>
           </>
         ) : null}

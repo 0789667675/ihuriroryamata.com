@@ -1148,6 +1148,478 @@
   background-color: #f0f9ff !important;
 }
 
+/* Farmer Periodic Accounting */
+.mcc-periodic-register,
+.mcc-periodic-card {
+  min-width: 0;
+}
+
+.mcc-periodic-register .mcc-card-header-row {
+  margin-bottom: 1.25rem;
+}
+
+.mcc-periodic-register .mcc-card-title {
+  margin-top: 0.6rem;
+  color: #105a78;
+  font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.mcc-periodic-register .mcc-card-subtitle {
+  max-width: 68ch;
+  line-height: 1.55;
+}
+
+.mcc-periodic-selectors {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(100px, 0.7fr));
+  align-items: flex-end;
+  gap: 0.85rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line-soft, #f1f5f9);
+  border-bottom: 1px solid var(--line-soft, #f1f5f9);
+}
+
+.mcc-periodic-selectors .mcc-label,
+.mcc-periodic-config-fields .mcc-label,
+.mcc-periodic-search-row .mcc-label {
+  min-width: 0;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.mcc-periodic-selectors .mcc-input,
+.mcc-periodic-selectors .mcc-select,
+.mcc-periodic-config-fields .mcc-input,
+.mcc-periodic-search-row .mcc-input {
+  min-height: 42px;
+  margin-top: 0.35rem;
+  font-size: 0.875rem;
+}
+
+.mcc-periodic-empty,
+.mcc-periodic-status {
+  margin-top: 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--blue-chip-line, #d3e5ee);
+  border-radius: var(--radius-md, 8px);
+  background: var(--blue-wash, #f8fbfe);
+  color: var(--muted-strong, #475569);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.mcc-periodic-status {
+  border-color: var(--blue-line, #cbd5e1);
+}
+
+.mcc-periodic-register > .mcc-periodic-card > .mcc-alert-error {
+  margin: 0 0 1rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--danger-line, #fecaca);
+  border-radius: var(--radius-md, 8px);
+  background: var(--danger-soft, #fef2f2);
+  color: var(--danger, #dc2626);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mcc-periodic-status strong {
+  color: var(--blue-pressed, #0c435a);
+}
+
+.mcc-periodic-config-summary {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: var(--radius-md, 8px);
+  background: var(--canvas, #f8fafc);
+}
+
+.mcc-periodic-config-summary h2 {
+  margin: 0 0 0.75rem;
+  color: var(--ink-secondary, #334155);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.mcc-periodic-config-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.mcc-periodic-config-summary dl > div {
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface, #fff);
+}
+
+.mcc-periodic-config-summary dt {
+  color: var(--muted, #64748b);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mcc-periodic-config-summary dd {
+  margin: 0.3rem 0 0;
+  color: var(--ink, #0f172a);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mcc-periodic-config-summary .mcc-periodic-bonus {
+  border-color: var(--blue-chip-line, #d3e5ee);
+  background: var(--blue-wash, #f8fbfe);
+}
+
+.mcc-periodic-config-form {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--blue-chip-line, #d3e5ee);
+  border-radius: var(--radius-md, 8px);
+  background: var(--blue-wash, #f8fbfe);
+  color: var(--ink-secondary, #334155);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.mcc-periodic-config-form.is-invalid {
+  border-color: var(--danger-line, #fecaca);
+  background: var(--danger-soft, #fef2f2);
+}
+
+.mcc-periodic-config-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: flex-end;
+  gap: 0.85rem;
+  margin-top: 0.9rem;
+}
+
+.mcc-periodic-config-fields .mcc-btn {
+  min-height: 42px;
+  white-space: normal;
+  text-align: center;
+}
+
+.mcc-periodic-search-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.25rem 0 0.75rem;
+}
+
+.mcc-periodic-search-row .mcc-label {
+  width: min(100%, 480px);
+  color: var(--ink-secondary, #334155);
+  font-size: 0.8125rem;
+}
+
+.mcc-periodic-search-row [role="status"] {
+  padding-bottom: 0.65rem;
+  color: var(--muted, #64748b);
+  font-size: 0.8125rem;
+}
+
+.mcc-periodic-table-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: var(--radius-md, 8px);
+}
+
+.mcc-periodic-table {
+  min-width: 1180px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcc-periodic-table th {
+  padding: 0.75rem 0.65rem;
+  background: var(--canvas, #f8fafc);
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.mcc-periodic-table td {
+  vertical-align: middle;
+}
+
+.mcc-periodic-table td input {
+  width: 100%;
+  min-width: 76px;
+  min-height: 38px;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--field-line, #cbd5e1);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface, #fff);
+  color: var(--ink, #0f172a);
+  font-size: 0.8125rem;
+}
+
+.mcc-periodic-table td input:focus {
+  border-color: var(--blue, #1681ab);
+  outline: 2px solid var(--blue-focus, rgba(22, 129, 171, 0.2));
+  outline-offset: 1px;
+}
+
+.mcc-periodic-table td input:disabled {
+  background: var(--canvas, #f8fafc);
+  color: var(--muted, #64748b);
+}
+
+.mcc-periodic-table .mcc-periodic-farmer {
+  min-width: 205px;
+  white-space: normal;
+}
+
+.mcc-periodic-farmer strong {
+  display: block;
+  color: var(--ink, #0f172a);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.mcc-periodic-farmer small {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted, #64748b);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mcc-periodic-table .mcc-periodic-net {
+  color: var(--blue-pressed, #0c435a);
+  font-weight: 700;
+}
+
+.mcc-periodic-table .mcc-periodic-total-row td {
+  border-top: 2px solid var(--blue-rule, #94c3d8);
+  background: var(--blue-soft, #eaf4f8);
+  color: var(--ink, #0f172a);
+  font-weight: 700;
+}
+
+.mcc-periodic-table .mcc-periodic-total-row .mcc-periodic-net {
+  color: var(--blue-pressed, #0c435a);
+}
+
+.mcc-periodic-table .mcc-periodic-empty-row td {
+  padding: 1.5rem 1rem;
+  color: var(--muted, #64748b);
+  text-align: center;
+  white-space: normal;
+}
+
+.mcc-periodic-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line-soft, #f1f5f9);
+}
+
+.mcc-periodic-action-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mcc-periodic-actions .mcc-btn {
+  min-height: 42px;
+  white-space: normal;
+  text-align: center;
+}
+
+.mcc-periodic-actions a[aria-disabled="true"] {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.mcc-periodic-action-messages {
+  display: grid;
+  flex-basis: 100%;
+  gap: 0.35rem;
+  color: var(--muted-strong, #475569);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .mcc-periodic-selectors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mcc-periodic-selectors > .mcc-label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .mcc-periodic-config-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mcc-periodic-config-fields .mcc-btn {
+    grid-column: 1 / -1;
+  }
+
+  .mcc-periodic-table-wrap {
+    overflow: visible;
+    border: 0;
+  }
+
+  .mcc-periodic-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .mcc-periodic-table thead {
+    display: none;
+  }
+
+  .mcc-periodic-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .mcc-periodic-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line, #e2e8f0);
+    border-radius: var(--radius-md, 8px);
+    background: var(--surface, #fff);
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.05));
+  }
+
+  .mcc-periodic-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid var(--line-soft, #f1f5f9);
+    font-size: 0.8125rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mcc-periodic-table tbody td::before {
+    display: block;
+    margin-bottom: 0.25rem;
+    color: var(--muted, #64748b);
+    content: attr(data-label);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .mcc-periodic-table tbody td.mcc-periodic-farmer {
+    grid-column: 1 / -1;
+    padding: 0.85rem;
+    background: var(--canvas, #f8fafc);
+  }
+
+  .mcc-periodic-table .mcc-periodic-farmer strong {
+    font-size: 0.95rem;
+  }
+
+  .mcc-periodic-table .mcc-periodic-total-row {
+    border: 2px solid var(--blue-rule, #94c3d8);
+    background: var(--blue-soft, #eaf4f8);
+  }
+
+  .mcc-periodic-table .mcc-periodic-total-row td {
+    border-color: rgba(148, 195, 216, 0.45);
+    background: transparent;
+  }
+
+  .mcc-periodic-table .mcc-periodic-total-row .mcc-periodic-total-label {
+    grid-column: 1 / -1;
+    font-size: 0.9rem;
+  }
+
+  .mcc-periodic-table .mcc-periodic-total-label::before {
+    display: none;
+  }
+
+  .mcc-periodic-table tbody tr.mcc-periodic-empty-row {
+    display: block;
+  }
+
+  .mcc-periodic-table .mcc-periodic-empty-row td {
+    display: block;
+    padding: 1rem;
+  }
+
+  .mcc-periodic-table .mcc-periodic-empty-row td::before {
+    content: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .mcc-periodic-register .mcc-card-title {
+    font-size: 1.3rem;
+  }
+
+  .mcc-periodic-config-summary dl {
+    grid-template-columns: 1fr;
+  }
+
+  .mcc-periodic-config-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mcc-periodic-config-fields .mcc-btn {
+    grid-column: auto;
+  }
+
+  .mcc-periodic-search-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .mcc-periodic-search-row .mcc-label {
+    width: 100%;
+  }
+
+  .mcc-periodic-search-row [role="status"] {
+    padding-bottom: 0;
+  }
+
+  .mcc-periodic-actions,
+  .mcc-periodic-action-group {
+    width: 100%;
+  }
+
+  .mcc-periodic-action-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mcc-periodic-action-group .mcc-btn {
+    width: 100%;
+  }
+}
+
 /* Fast Spreadsheet Milk Grid */
 .mcc-spreadsheet-card {
   background: #ffffff;
