@@ -890,11 +890,14 @@ test('Mode B report exports contain only the persisted farmer register, not Coll
     endDate: '2026-04-15',
     finalizedAt: '2026-04-16T08:00:00.000Z',
   };
-  const collector = { name: 'Collector Seven', collectorCode: 'COL-007' };
+  const collector = { name: 'Collector Seven', collectorCode: 'COL-007', customAdditionalRate: 10 };
+  const farmerAccountNumber = '00001234567890123456';
   const entries = [{
     mccFarmerId: 42,
     farmerCode: 'F-42',
     farmerName: 'Example Farmer',
+    bankName: 'Test Bank',
+    accountNumber: farmerAccountNumber,
     milkQuantity: 10,
     milkPrice: 400,
     transportRatePerLiter: 2,
@@ -949,6 +952,9 @@ test('Mode B report exports contain only the persisted farmer register, not Coll
   assert.match(pdfText, /Zero Farmer/);
   assert.doesNotMatch(pdfText, /Blank Farmer/);
   assert.equal((pdfText.match(/Example Farmer/g) || []).length, 1);
+  assert.ok(pdfText.includes(farmerAccountNumber));
+  assert.ok(pdfText.includes('Account: —'));
+  assert.doesNotMatch(pdfText, /Collector bonus/i);
   assert.match(pdfText, /500/);
   assert.match(pdfText, /3,305/);
 
@@ -966,6 +972,10 @@ test('Mode B report exports contain only the persisted farmer register, not Coll
   const totalRow = rows.find((row) => row[0] === 'TOTAL');
   assert.ok(exampleRow);
   assert.ok(zeroRow);
+  assert.equal(exampleRow[6], farmerAccountNumber);
+  assert.equal(typeof exampleRow[6], 'string');
+  assert.equal(zeroRow[6], '—');
+  assert.doesNotMatch(rows.flat().join(' '), /Collector bonus/i);
   assert.equal(rows.some((row) => row[2] === 'Blank Farmer'), false);
   assert.equal(rows.filter((row) => row[2] === 'Example Farmer').length, 1);
   assert.equal(exampleRow[10], 20);
@@ -1017,6 +1027,7 @@ test('Mode B report exports contain only the persisted farmer register, not Coll
   const periodicRegister = fs.readFileSync(path.join(root, 'components/mcc/mcc-periodic-register.tsx'), 'utf8');
   assert.match(periodicRegister, /calculateFarmerPeriodAmounts\(entry\)/);
   assert.match(periodicRegister, /maximumFractionDigits: 2/);
+  assert.doesNotMatch(periodicRegister, /Collector bonus \(separate from farmer deductions and transport\)/);
 });
 
 test('Mode B finalized reports consolidate immutable period snapshots without current-roster reassignment', async () => {

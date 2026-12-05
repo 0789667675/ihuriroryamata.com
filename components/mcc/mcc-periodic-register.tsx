@@ -444,14 +444,6 @@ export default function MCCPeriodicRegister({ lang }: { lang: 'rw' | 'en' }) {
                     <dt>{isEn ? 'Transport rate' : 'Amafaranga yo gutwara'}</dt>
                     <dd>{formatRwf(Number(visibleRegister.configuration.transportRatePerLiter))} RWF/L</dd>
                   </div>
-                  <div className="mcc-periodic-bonus">
-                    <dt>{isEn
-                      ? 'Collector bonus (separate from farmer deductions and transport)'
-                      : 'Bonus y’umucunda (itandukanye n’ibikurwa ku mworozi n’itwara)'}</dt>
-                    <dd>{visibleRegister.collector?.customAdditionalRate != null
-                      ? `${formatRwf(Number(visibleRegister.collector.customAdditionalRate))} RWF/L`
-                      : '—'}</dd>
-                  </div>
                 </dl>
               </div>
             ) : null}

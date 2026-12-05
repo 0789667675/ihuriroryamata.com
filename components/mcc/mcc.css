@@ -1247,7 +1247,7 @@
 
 .mcc-periodic-config-summary dl {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   margin: 0;
 }
@@ -1274,11 +1274,6 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-
-.mcc-periodic-config-summary .mcc-periodic-bonus {
-  border-color: var(--blue-chip-line, #d3e5ee);
-  background: var(--blue-wash, #f8fbfe);
 }
 
 .mcc-periodic-config-form {
